@@ -44,11 +44,26 @@ export const requestBusinessApprovalSignatures: MutationResolvers['requestBusine
     ownerType: business.ownerType,
   });
 
+  const feesResponse = await clients.loyaltyClient.getUserFees.post({
+    userWallet: user.wallet,
+    chainId: business.chainId,
+    feesTokenAddress: input.feesTokenAddress,
+  });
+
+  if (feesResponse.error) {
+    throw new AppError({
+      message: 'Failed to get user fees',
+      statusCode: 502,
+      code: 'BAD_GATEWAY',
+    });
+  }
+
   const response = await clients.rwaClient.requestBusinessApprovalSignatures.post({
     id: input.id,
     ownerWallet,
     deployerWallet: user.wallet,
-    createRWAFee: input.createRWAFee,
+    createRWAFee: feesResponse.data.createRWAFee,
+    deployFeeToken: input.feesTokenAddress,
   });
 
   if (response.error) {

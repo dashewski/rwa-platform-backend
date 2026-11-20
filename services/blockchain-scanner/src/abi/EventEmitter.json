@@ -1,5 +1,5 @@
 {
-  "_format": "hh-sol-artifact-1",
+  "_format": "hh3-artifact-1",
   "contractName": "EventEmitter",
   "sourceName": "contracts/system/EventEmitter.sol",
   "abi": [
@@ -117,6 +117,12 @@
           "internalType": "uint256",
           "name": "newVotingPower",
           "type": "uint256"
+        },
+        {
+          "indexed": false,
+          "internalType": "uint256",
+          "name": "newAccruedPoints",
+          "type": "uint256"
         }
       ],
       "name": "DaoStaking_TokensStaked",
@@ -146,13 +152,13 @@
         {
           "indexed": false,
           "internalType": "uint256",
-          "name": "rewardsReceived",
+          "name": "newVotingPower",
           "type": "uint256"
         },
         {
           "indexed": false,
           "internalType": "uint256",
-          "name": "newVotingPower",
+          "name": "newAccruedPoints",
           "type": "uint256"
         }
       ],
@@ -183,7 +189,19 @@
         {
           "indexed": false,
           "internalType": "address",
-          "name": "token",
+          "name": "feeToken",
+          "type": "address"
+        },
+        {
+          "indexed": false,
+          "internalType": "address",
+          "name": "rwaAddress",
+          "type": "address"
+        },
+        {
+          "indexed": false,
+          "internalType": "address",
+          "name": "poolAddress",
           "type": "address"
         }
       ],
@@ -214,7 +232,13 @@
         {
           "indexed": false,
           "internalType": "address",
-          "name": "token",
+          "name": "feeToken",
+          "type": "address"
+        },
+        {
+          "indexed": false,
+          "internalType": "address",
+          "name": "rwaAddress",
           "type": "address"
         }
       ],
@@ -957,6 +981,12 @@
         {
           "indexed": false,
           "internalType": "address",
+          "name": "rwaAddress",
+          "type": "address"
+        },
+        {
+          "indexed": false,
+          "internalType": "address",
           "name": "holdToken",
           "type": "address"
         }
@@ -1026,6 +1056,12 @@
           "internalType": "string",
           "name": "poolId",
           "type": "string"
+        },
+        {
+          "indexed": false,
+          "internalType": "address",
+          "name": "rwaAddress",
+          "type": "address"
         },
         {
           "indexed": false,
@@ -1351,6 +1387,129 @@
         },
         {
           "indexed": true,
+          "internalType": "uint256",
+          "name": "roundId",
+          "type": "uint256"
+        },
+        {
+          "indexed": true,
+          "internalType": "address",
+          "name": "user",
+          "type": "address"
+        },
+        {
+          "indexed": false,
+          "internalType": "address",
+          "name": "token",
+          "type": "address"
+        },
+        {
+          "indexed": false,
+          "internalType": "uint256",
+          "name": "burned",
+          "type": "uint256"
+        },
+        {
+          "indexed": false,
+          "internalType": "uint256",
+          "name": "paid",
+          "type": "uint256"
+        }
+      ],
+      "name": "Treasury_RoundClaimed",
+      "type": "event"
+    },
+    {
+      "anonymous": false,
+      "inputs": [
+        {
+          "indexed": true,
+          "internalType": "address",
+          "name": "emittedFrom",
+          "type": "address"
+        },
+        {
+          "indexed": true,
+          "internalType": "uint256",
+          "name": "roundId",
+          "type": "uint256"
+        },
+        {
+          "indexed": true,
+          "internalType": "address",
+          "name": "token",
+          "type": "address"
+        },
+        {
+          "indexed": false,
+          "internalType": "uint256",
+          "name": "totalTokenAmount",
+          "type": "uint256"
+        },
+        {
+          "indexed": false,
+          "internalType": "uint256",
+          "name": "totalPointsAmount",
+          "type": "uint256"
+        },
+        {
+          "indexed": false,
+          "internalType": "uint256",
+          "name": "deadline",
+          "type": "uint256"
+        }
+      ],
+      "name": "Treasury_RoundOpened",
+      "type": "event"
+    },
+    {
+      "anonymous": false,
+      "inputs": [
+        {
+          "indexed": true,
+          "internalType": "address",
+          "name": "emittedFrom",
+          "type": "address"
+        },
+        {
+          "indexed": true,
+          "internalType": "uint256",
+          "name": "roundId",
+          "type": "uint256"
+        },
+        {
+          "indexed": false,
+          "internalType": "uint256",
+          "name": "burnedPointsAmount",
+          "type": "uint256"
+        },
+        {
+          "indexed": false,
+          "internalType": "uint256",
+          "name": "burnedTokenAmount",
+          "type": "uint256"
+        },
+        {
+          "indexed": false,
+          "internalType": "uint256",
+          "name": "stoppedAt",
+          "type": "uint256"
+        }
+      ],
+      "name": "Treasury_RoundStopped",
+      "type": "event"
+    },
+    {
+      "anonymous": false,
+      "inputs": [
+        {
+          "indexed": true,
+          "internalType": "address",
+          "name": "emittedFrom",
+          "type": "address"
+        },
+        {
+          "indexed": true,
           "internalType": "address",
           "name": "to",
           "type": "address"
@@ -1444,6 +1603,11 @@
           "internalType": "uint256",
           "name": "newVotingPower",
           "type": "uint256"
+        },
+        {
+          "internalType": "uint256",
+          "name": "newAccruedPoints",
+          "type": "uint256"
         }
       ],
       "name": "emitDaoStaking_TokensStaked",
@@ -1465,12 +1629,12 @@
         },
         {
           "internalType": "uint256",
-          "name": "rewardsReceived",
+          "name": "newVotingPower",
           "type": "uint256"
         },
         {
           "internalType": "uint256",
-          "name": "newVotingPower",
+          "name": "newAccruedPoints",
           "type": "uint256"
         }
       ],
@@ -1493,7 +1657,17 @@
         },
         {
           "internalType": "address",
-          "name": "token",
+          "name": "feeToken",
+          "type": "address"
+        },
+        {
+          "internalType": "address",
+          "name": "rwaAddress",
+          "type": "address"
+        },
+        {
+          "internalType": "address",
+          "name": "poolAddress",
           "type": "address"
         }
       ],
@@ -1516,7 +1690,12 @@
         },
         {
           "internalType": "address",
-          "name": "token",
+          "name": "feeToken",
+          "type": "address"
+        },
+        {
+          "internalType": "address",
+          "name": "rwaAddress",
           "type": "address"
         }
       ],
@@ -2079,6 +2258,11 @@
         },
         {
           "internalType": "address",
+          "name": "rwaAddress",
+          "type": "address"
+        },
+        {
+          "internalType": "address",
           "name": "holdToken",
           "type": "address"
         }
@@ -2134,6 +2318,11 @@
           "internalType": "string",
           "name": "poolId",
           "type": "string"
+        },
+        {
+          "internalType": "address",
+          "name": "rwaAddress",
+          "type": "address"
         },
         {
           "internalType": "address",
@@ -2369,6 +2558,100 @@
         }
       ],
       "name": "emitTimelock_TransactionQueued",
+      "outputs": [],
+      "stateMutability": "nonpayable",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "uint256",
+          "name": "roundId",
+          "type": "uint256"
+        },
+        {
+          "internalType": "address",
+          "name": "user",
+          "type": "address"
+        },
+        {
+          "internalType": "address",
+          "name": "token",
+          "type": "address"
+        },
+        {
+          "internalType": "uint256",
+          "name": "burned",
+          "type": "uint256"
+        },
+        {
+          "internalType": "uint256",
+          "name": "paid",
+          "type": "uint256"
+        }
+      ],
+      "name": "emitTreasury_RoundClaimed",
+      "outputs": [],
+      "stateMutability": "nonpayable",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "uint256",
+          "name": "roundId",
+          "type": "uint256"
+        },
+        {
+          "internalType": "address",
+          "name": "token",
+          "type": "address"
+        },
+        {
+          "internalType": "uint256",
+          "name": "totalTokenAmount",
+          "type": "uint256"
+        },
+        {
+          "internalType": "uint256",
+          "name": "totalPointsAmount",
+          "type": "uint256"
+        },
+        {
+          "internalType": "uint256",
+          "name": "deadline",
+          "type": "uint256"
+        }
+      ],
+      "name": "emitTreasury_RoundOpened",
+      "outputs": [],
+      "stateMutability": "nonpayable",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "uint256",
+          "name": "roundId",
+          "type": "uint256"
+        },
+        {
+          "internalType": "uint256",
+          "name": "burnedPointsAmount",
+          "type": "uint256"
+        },
+        {
+          "internalType": "uint256",
+          "name": "burnedTokenAmount",
+          "type": "uint256"
+        },
+        {
+          "internalType": "uint256",
+          "name": "stoppedAt",
+          "type": "uint256"
+        }
+      ],
+      "name": "emitTreasury_RoundStopped",
       "outputs": [],
       "stateMutability": "nonpayable",
       "type": "function"

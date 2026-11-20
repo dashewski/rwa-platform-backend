@@ -4,7 +4,7 @@ import { getProposalsRequest, getProposalsResponse } from '../models/validation/
 
 // Private endpoint
 export const getProposalsController = (servicesPlugin: ServicesPlugin) => {
-  return new Elysia({ name: 'GetProposalsController' }).use(servicesPlugin).post(
+  return new Elysia({ name: 'getProposalsController' }).use(servicesPlugin).post(
     '/getProposals',
     async ({ body, daoService }) => {
       return await daoService.getProposals(body);

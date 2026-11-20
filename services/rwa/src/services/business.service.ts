@@ -7,7 +7,7 @@ import { OpenRouterClient } from '@shared/openrouter/client';
 import { ethers } from 'ethers';
 import mongoose from 'mongoose';
 import type { SortOrder } from 'mongoose';
-import type { SignersManagerClient } from '../clients/eden.clients';
+import type { SignersManagerClient, ValidatorsPoolClient } from '../clients/eden.clients';
 import { TraceDecorator } from '@shared/monitoring/src/traceDecorator';
 import { MetricsDecorator } from '@shared/monitoring/src/metricsDecorator';
 import { LogDecorator } from '@shared/monitoring/src/logDecorator';
@@ -28,6 +28,7 @@ export class BusinessService {
     private readonly businessRepository: BusinessRepository,
     private readonly openRouterClient: OpenRouterClient,
     private readonly signersManagerClient: SignersManagerClient,
+    private readonly validatorsPoolClient: ValidatorsPoolClient,
     private readonly supportedNetworks: NetworkConfig[],
     private readonly openRouterModel: string,
     private readonly filesBaseUrl: string,
@@ -43,24 +44,28 @@ export class BusinessService {
     chainId: string,
     factoryAddress: string,
     deployerWallet: string,
+    deployFeeToken: string,
     createRWAFee: string,
     entityId: string,
     entityOwnerId: string,
     entityOwnerType: string,
     owner: string,
+    expired: number,
   ): string {
     const paramsHash = ethers.solidityPackedKeccak256(
-      ['uint256', 'address', 'address', 'string', 'uint256', 'string', 'string', 'string', 'address'],
+      ['uint256', 'address', 'address', 'string', 'address', 'uint256', 'string', 'string', 'string', 'address', 'uint256'],
       [
         BigInt(chainId),
         ethers.getAddress(factoryAddress),
         ethers.getAddress(deployerWallet),
         'deployRWA',
+        ethers.getAddress(deployFeeToken),
         BigInt(createRWAFee),
         entityId,
         entityOwnerId,
         entityOwnerType,
         ethers.getAddress(owner),
+        BigInt(expired),
       ],
     );
 
@@ -331,6 +336,7 @@ Response format:
       ownerWallet: a[0].ownerWallet,
       deployerWallet: a[0].deployerWallet,
       createRWAFee: a[0].createRWAFee,
+      deployFeeToken: a[0].deployFeeToken,
     }),
   })
   async requestApprovalSignatures(params: {
@@ -338,6 +344,7 @@ Response format:
     ownerWallet: string;
     deployerWallet: string;
     createRWAFee: string;
+    deployFeeToken: string;
   }) {
     setSpanAttributes({
       entityId: params.id,
@@ -371,11 +378,13 @@ Response format:
       business.chainId,
       network.factoryAddress,
       params.deployerWallet,
+      params.deployFeeToken,
       params.createRWAFee,
       params.id,
       business.ownerId,
       business.ownerType,
       params.ownerWallet,
+      expired,
     );
 
     const taskResponse = await this.signersManagerClient.createSignatureTask.post({
@@ -393,9 +402,79 @@ Response format:
     await this.businessRepository.updateBusiness(params.id, {
       approvalSignaturesTaskId: taskId,
       approvalSignaturesTaskExpired: expired,
+      createRWAFee: params.createRWAFee,
+      deployFeeToken: params.deployFeeToken,
     });
 
-    return { taskId };
+    return { taskId, fee: params.createRWAFee };
+  }
+
+  @TraceDecorator()
+  @MetricsDecorator()
+  @LogDecorator({
+    args: (a) => ({
+      id: a[0].id,
+      deployerWallet: a[0].deployerWallet,
+      createRWAFee: a[0].createRWAFee,
+      deployFeeToken: a[0].deployFeeToken,
+    }),
+  })
+  async requestApprovalSignatures2(params: {
+    id: string;
+    ownerWallet: string;
+    deployerWallet: string;
+    createRWAFee: string;
+    deployFeeToken: string;
+  }) {
+    setSpanAttributes({
+      entityId: params.id,
+      entityType: 'business',
+      ownerWallet: params.ownerWallet,
+      deployerWallet: params.deployerWallet,
+    });
+
+    // 1. Захват резерва. Одна атомарная запись: кто первый - тот и продолжает,
+    // остальные одновременные заявки здесь отсекаются.
+    const now = Math.floor(Date.now() / 1000);
+    const expired = now + 86400; // 24 hours
+
+    const business = await this.businessRepository.reserveApprovalSignatures(params.id, {
+      expired,
+      createRWAFee: params.createRWAFee,
+      deployFeeToken: params.deployFeeToken,
+      deployerWallet: params.deployerWallet,
+      ownerWallet: params.ownerWallet,
+    });
+
+    const network = this.supportedNetworks.find((n) => n.chainId === business.chainId);
+    if (!network) {
+      throw new AppError({
+        message: `Network configuration not found for chain ID ${business.chainId}`,
+        statusCode: 404,
+        code: 'NOT_FOUND',
+      });
+    }
+
+    // 2. Задача в пуле валидаторов. Пул знает только метод и цель: остальные
+    // поля preimage валидатор читает сам из rwa в момент подписи.
+    const taskResponse = await this.validatorsPoolClient.createValidationTask.post({
+      method: 'DEPLOY_BUSINESS',
+      target: params.id,
+      ownerId: business.ownerId,
+      ownerType: business.ownerType,
+      requiredSignatures: 3,
+      expired,
+    });
+
+    if (taskResponse.error) throw taskResponse.error;
+
+    const taskId = taskResponse.data.id;
+
+    // 3. Запись id задачи в уже захваченный резерв. Условие по expired:
+    // если резерв успел истечь и его перехватили, документ не перезапишется.
+    await this.businessRepository.saveApprovalSignaturesTaskId(params.id, expired, taskId);
+
+    return { taskId, fee: params.createRWAFee };
   }
 
   @TraceDecorator()
@@ -507,8 +586,11 @@ Response format:
       image: business.image ?? undefined,
       imageUrl: business.image ? buildFileUrl(business.image, this.filesBaseUrl) : undefined,
       fileId: business.fileId ?? undefined,
+      deployerWallet: business.deployerWallet ?? undefined,
       approvalSignaturesTaskId: business.approvalSignaturesTaskId ?? undefined,
       approvalSignaturesTaskExpired: business.approvalSignaturesTaskExpired ?? undefined,
+      createRWAFee: business.createRWAFee ?? undefined,
+      deployFeeToken: business.deployFeeToken ?? undefined,
       country: business.country ?? undefined,
       businessType: business.businessType ?? undefined,
       socials: business.socials ?? [],

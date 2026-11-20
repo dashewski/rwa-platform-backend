@@ -6,25 +6,47 @@ import { TraceDecorator } from '@shared/monitoring/src/traceDecorator';
 export class TimelockTaskRepository {
   constructor(private readonly model = TimelockTaskEntity) {}
 
+  /**
+   * Записывает задачу из Timelock_TransactionQueued.
+   * executed и cancelled не передаются: дефолт false.
+   * creationTx/creationBlockNumber/creationLogIndex обязательны, по ним же уникальный ключ идемпотентности.
+   */
   @TraceDecorator()
   async create(
     data: Pick<
       ITimelockTaskEntity,
-      'txHash' | 'target' | 'data' | 'eta' | 'chainId' | 'transactionHash' | 'logIndex' | 'blockNumber'
+      'target' | 'data' | 'eta' | 'chainId' | 'creationTx' | 'creationBlockNumber' | 'creationLogIndex'
     >,
   ) {
     const doc = await this.model.create(data);
     return doc.toObject();
   }
 
+  /**
+   * Ставит executed = true и заполняет execute-координаты из Timelock_TransactionExecuted.
+   * Ищем по chainId + target + data + eta: своего id у задачи нет, а это ровно те три поля,
+   * из которых контракт считает txHash, и которые несёт событие исполнения.
+   */
   @TraceDecorator()
-  async updateExecuted(chainId: string, txHash: string, executed: boolean = true) {
+  async setExecuted(
+    chainId: string,
+    target: string,
+    data: string,
+    eta: number,
+    executeTx: string,
+    executeBlockNumber: number,
+    executeLogIndex: number,
+  ) {
     const doc = await this.model
       .findOneAndUpdate(
-        { chainId, txHash },
+        { chainId, target, data, eta },
         {
-          executed,
-          updatedAt: Math.floor(Date.now() / 1000),
+          $set: {
+            executed: true,
+            executeTx,
+            executeBlockNumber,
+            executeLogIndex,
+          },
         },
         { new: true },
       )
@@ -34,17 +56,29 @@ export class TimelockTaskRepository {
   }
 
   /**
-   * Mirrors Timelock.cancelTransaction: the chain deletes the queued entry,
-   * so the task stops counting as pending; the record itself is kept for audit.
+   * Ставит cancelled = true и заполняет cancelled-координаты из Timelock_TransactionCancelled.
+   * Это отдельная транзакция отмены, поэтому execute-поля не трогаем вовсе.
    */
   @TraceDecorator()
-  async updateCancelled(chainId: string, txHash: string) {
+  async setCancelled(
+    chainId: string,
+    target: string,
+    data: string,
+    eta: number,
+    cancelledTx: string,
+    cancelledBlockNumber: number,
+    cancelledLogIndex: number,
+  ) {
     const doc = await this.model
       .findOneAndUpdate(
-        { chainId, txHash },
+        { chainId, target, data, eta },
         {
-          cancelled: true,
-          updatedAt: Math.floor(Date.now() / 1000),
+          $set: {
+            cancelled: true,
+            cancelledTx,
+            cancelledBlockNumber,
+            cancelledLogIndex,
+          },
         },
         { new: true },
       )
@@ -53,6 +87,10 @@ export class TimelockTaskRepository {
     return doc;
   }
 
+  /**
+   * Постраничная выборка задач по произвольному фильтру.
+   * Для "что висит в таймлоке" фильтр вида { executed: false, cancelled: false }.
+   */
   @TraceDecorator()
   async findAll(
     filter: FilterQuery<typeof this.model> = {},

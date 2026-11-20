@@ -1,12 +1,46 @@
 scalar JSON
 
-type Staking {
+type DaoUser {
+  id: ID!
+  user: String!
+  platformTokenBalance: String!
+  platformTokenStakedAmount: String!
+  stakingLockTimestamp: Float!
+  accruedPoints: String!
+  burnedPoints: String!
+  currentPoints: String!
+  totalPoints: String!
+  availablePoints: String!
+  votingPower: String!
+  chainId: String!
+  createdAt: Float!
+  updatedAt: Float!
+}
+
+type PlatformTokenTransfer {
+  id: ID!
+  from: String!
+  to: String!
+  tokenAddress: String!
+  amount: String!
+  chainId: String!
+  transactionHash: String!
+  logIndex: Float!
+  blockNumber: Float!
+  createdAt: Float!
+  updatedAt: Float!
+}
+
+type StakingHistory {
   id: ID!
   staker: String!
+  type: String!
   amount: String!
-  unlockTimestamp: Float!
-  lastStakeTimestamp: Float!
+  newVotingPower: String!
   chainId: String!
+  transactionHash: String!
+  logIndex: Float!
+  blockNumber: Float!
   createdAt: Float!
   updatedAt: Float!
 }
@@ -20,25 +54,9 @@ type Proposal {
   description: String!
   creationTime: Float!
   endTime: Float!
-  state: String!
-  executor: String
-  canceller: String
+  executed: Boolean!
+  cancelled: Boolean!
   chainId: String!
-  transactionHash: String!
-  logIndex: Float!
-  createdAt: Float!
-  updatedAt: Float!
-}
-
-type Vote {
-  id: ID!
-  proposalId: String!
-  chainId: String!
-  governanceAddress: String!
-  voterWallet: String!
-  support: Boolean!
-  weight: String!
-  reason: String!
   transactionHash: String!
   logIndex: Float!
   blockNumber: Float!
@@ -46,64 +64,96 @@ type Vote {
   updatedAt: Float!
 }
 
-type StakingHistory {
+type ProposalVote {
   id: ID!
-  staker: String!
-  amount: String!
-  rewards: String!
-  operation: String!
+  proposalId: String!
+  voter: String!
+  support: Boolean!
+  weight: String!
+  reason: String!
   chainId: String!
   transactionHash: String!
   logIndex: Float!
-  blockNumber: Float
+  blockNumber: Float!
   createdAt: Float!
   updatedAt: Float!
 }
 
 type TimelockTask {
   id: ID!
-  txHash: String!
   target: String!
   data: String!
   eta: Float!
   executed: Boolean!
   cancelled: Boolean!
   chainId: String!
-  transactionHash: String
-  logIndex: Float
-  blockNumber: Float
+  creationTx: String!
+  creationBlockNumber: Float!
+  creationLogIndex: Float!
+  executeTx: String
+  executeBlockNumber: Float
+  executeLogIndex: Float
+  cancelledTx: String
+  cancelledBlockNumber: Float
+  cancelledLogIndex: Float
   createdAt: Float!
   updatedAt: Float!
 }
 
-type TreasuryWithdraw {
+type TreasuryWithdrawal {
   id: ID!
-  recipient: String!
+  to: String!
   token: String!
   isNative: Boolean!
   amount: String!
   chainId: String!
   transactionHash: String!
   logIndex: Float!
+  blockNumber: Float!
   createdAt: Float!
   updatedAt: Float!
 }
 
-input GetStakingFilterInput {
+type TreasuryRewardsRound {
+  id: ID!
+  roundId: String!
+  token: String!
+  totalTokenAmount: String!
+  totalPointsAmount: String!
+  burnedPointsAmount: String!
+  deadline: Float!
+  isStoped: Boolean!
+  chainId: String!
+  transactionHash: String!
+  logIndex: Float!
+  blockNumber: Float!
+  createdAt: Float!
+  updatedAt: Float!
+}
+
+type TreasuryRewardsRoundClaim {
+  id: ID!
+  roundId: String!
+  user: String!
+  token: String!
+  burned: String!
+  paid: String!
+  chainId: String!
+  transactionHash: String!
+  logIndex: Float!
+  blockNumber: Float!
+  createdAt: Float!
+  updatedAt: Float!
+}
+
+input GetDaoUsersFilterInput {
   filter: JSON
   sort: JSON
   limit: Int
   offset: Int
 }
 
-input GetProposalsFilterInput {
-  filter: JSON
-  sort: JSON
-  limit: Int
-  offset: Int
-}
-
-input GetVotesFilterInput {
+input GetPlatformTokenTransfersFilterInput {
   filter: JSON
   sort: JSON
   limit: Int
@@ -117,6 +167,20 @@ input GetStakingHistoryFilterInput {
   offset: Int
 }
 
+input GetProposalsFilterInput {
+  filter: JSON
+  sort: JSON
+  limit: Int
+  offset: Int
+}
+
+input GetProposalVotesFilterInput {
+  filter: JSON
+  sort: JSON
+  limit: Int
+  offset: Int
+}
+
 input GetTimelockTasksFilterInput {
   filter: JSON
   sort: JSON
@@ -124,7 +188,21 @@ input GetTimelockTasksFilterInput {
   offset: Int
 }
 
-input GetTreasuryWithdrawsFilterInput {
+input GetTreasuryWithdrawalsFilterInput {
+  filter: JSON
+  sort: JSON
+  limit: Int
+  offset: Int
+}
+
+input GetTreasuryRewardsRoundsFilterInput {
+  filter: JSON
+  sort: JSON
+  limit: Int
+  offset: Int
+}
+
+input GetTreasuryRewardsRoundClaimsFilterInput {
   filter: JSON
   sort: JSON
   limit: Int
@@ -132,10 +210,13 @@ input GetTreasuryWithdrawsFilterInput {
 }
 
 extend type Query {
-  getStaking(input: GetStakingFilterInput): [Staking!]!
-  getProposals(input: GetProposalsFilterInput): [Proposal!]!
-  getVotes(input: GetVotesFilterInput): [Vote!]!
+  getDaoUsers(input: GetDaoUsersFilterInput): [DaoUser!]!
+  getPlatformTokenTransfers(input: GetPlatformTokenTransfersFilterInput): [PlatformTokenTransfer!]!
   getStakingHistory(input: GetStakingHistoryFilterInput): [StakingHistory!]!
+  getProposals(input: GetProposalsFilterInput): [Proposal!]!
+  getProposalVotes(input: GetProposalVotesFilterInput): [ProposalVote!]!
   getTimelockTasks(input: GetTimelockTasksFilterInput): [TimelockTask!]!
-  getTreasuryWithdraws(input: GetTreasuryWithdrawsFilterInput): [TreasuryWithdraw!]!
+  getTreasuryWithdrawals(input: GetTreasuryWithdrawalsFilterInput): [TreasuryWithdrawal!]!
+  getTreasuryRewardsRounds(input: GetTreasuryRewardsRoundsFilterInput): [TreasuryRewardsRound!]!
+  getTreasuryRewardsRoundClaims(input: GetTreasuryRewardsRoundClaimsFilterInput): [TreasuryRewardsRoundClaim!]!
 }

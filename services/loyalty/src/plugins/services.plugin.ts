@@ -8,19 +8,22 @@ import { withTraceSync } from '@shared/monitoring/src/tracing';
 export const createServicesPlugin = (
   repositoriesPlugin: RepositoriesPlugin,
   clientsPlugin: ClientsPlugin,
-  referralRewardPercentage: number,
+  referralRewardBasisPoints: number,
+  feeTokenDecimals: Record<string, Record<string, number>>,
   supportedNetworks: any[],
 ) => {
   const loyaltyService = withTraceSync(
     'loyalty.init.services.loyalty',
     () =>
       new LoyaltyService(
-        repositoriesPlugin.decorator.feesRepository,
+        repositoriesPlugin.decorator.protocolFeesRepository,
         repositoriesPlugin.decorator.referralRepository,
-        repositoriesPlugin.decorator.referrerWithdrawRepository,
-        repositoriesPlugin.decorator.referrerClaimHistoryRepository,
-        repositoriesPlugin.decorator.commissionHistoryRepository,
-        referralRewardPercentage,
+        repositoriesPlugin.decorator.referrerBalanceRepository,
+        repositoriesPlugin.decorator.referrerRewardRepository,
+        repositoriesPlugin.decorator.referrerWithdrawalRepository,
+        repositoriesPlugin.decorator.userFeesRepository,
+        referralRewardBasisPoints,
+        feeTokenDecimals,
         clientsPlugin.decorator.signersManagerClient,
         supportedNetworks,
       ),

@@ -15,6 +15,7 @@ export type FakeBusinessDoc = {
   ownerId: string;
   ownerType: string;
   ownerWallet?: string;
+  deployerWallet?: string;
   chainId: string;
   name: string;
   tokenAddress?: string;
@@ -25,6 +26,8 @@ export type FakeBusinessDoc = {
   fileId?: string;
   approvalSignaturesTaskId?: string;
   approvalSignaturesTaskExpired?: number;
+  createRWAFee?: string;
+  deployFeeToken?: string;
   riskScoreEvaluationProcess: boolean;
   riskScoreEvaluationStartedAt: number;
   country?: string;
@@ -83,6 +86,7 @@ export function createFakeBusinessRepository() {
         tags: [],
         socials: [],
         paused: false,
+        approvalSignaturesTaskExpired: 0,
         riskScoreEvaluationProcess: false,
         riskScoreEvaluationStartedAt: 0,
         ...data,
@@ -126,6 +130,67 @@ export function createFakeBusinessRepository() {
       if (!doc) throw notFound(id);
 
       return doc;
+    }),
+
+    reserveApprovalSignatures: mock(
+      async (
+        id: string,
+        data: {
+          expired: number;
+          createRWAFee: string;
+          deployFeeToken: string;
+          deployerWallet: string;
+          ownerWallet: string;
+        },
+      ) => {
+        const doc = store.get(id);
+        if (!doc) throw notFound(id);
+
+        // Mirrors the mongoose filter: only a free or expired reservation is
+        // claimable, and a deployed business is never claimable.
+        const now = Math.floor(Date.now() / 1000);
+        const free = (doc.approvalSignaturesTaskExpired ?? 0) <= now;
+        if (doc.tokenAddress !== undefined || !free) {
+          throw new AppError({
+            message: `Business ${id} already has an active approval signatures task`,
+            statusCode: 409,
+            code: 'APPROVAL_ALREADY_PENDING',
+          });
+        }
+
+        const next: FakeBusinessDoc = {
+          ...doc,
+          approvalSignaturesTaskExpired: data.expired,
+          createRWAFee: data.createRWAFee,
+          deployFeeToken: data.deployFeeToken,
+          deployerWallet: data.deployerWallet,
+          ownerWallet: data.ownerWallet,
+          updatedAt: now,
+        };
+        store.set(id, next);
+        return next;
+      },
+    ),
+
+    saveApprovalSignaturesTaskId: mock(async (id: string, expired: number, taskId: string) => {
+      const doc = store.get(id);
+      if (!doc) throw notFound(id);
+
+      if (doc.approvalSignaturesTaskExpired !== expired) {
+        throw new AppError({
+          message: `Business ${id} approval signatures reservation is no longer held`,
+          statusCode: 409,
+          code: 'APPROVAL_RESERVATION_LOST',
+        });
+      }
+
+      const next: FakeBusinessDoc = {
+        ...doc,
+        approvalSignaturesTaskId: taskId,
+        updatedAt: Math.floor(Date.now() / 1000),
+      };
+      store.set(id, next);
+      return next;
     }),
 
     findAll: mock(

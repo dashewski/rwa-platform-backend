@@ -11,7 +11,7 @@ import { ethers } from 'ethers';
 import { AppError } from '@shared/errors/app-errors';
 import { BusinessService } from '../src/services/business.service';
 import type { BusinessRepository } from '../src/repositories/business.repository';
-import type { SignersManagerClient } from '../src/clients/eden.clients';
+import type { SignersManagerClient, ValidatorsPoolClient } from '../src/clients/eden.clients';
 import type { OpenRouterClient } from '@shared/openrouter/client';
 import { createFakeBusinessRepository, type FakeBusinessRepository } from './fakes/business.repository.fake';
 import { createFakeOpenRouterClient, type FakeOpenRouterClient } from './fakes/open-router.client.fake';
@@ -20,6 +20,11 @@ import {
   DEFAULT_SIGNATURE_TASK_ID,
   type FakeSignersManagerClient,
 } from './fakes/signers-manager.client.fake';
+import {
+  createFakeValidatorsPoolClient,
+  DEFAULT_VALIDATION_TASK_ID,
+  type FakeValidatorsPoolClient,
+} from './fakes/validators-pool.client.fake';
 
 const OWNER_ID = 'owner-1';
 const OWNER_TYPE = 'business';
@@ -28,6 +33,7 @@ const FACTORY_ADDRESS = '0xF46A71cac8B1A8F734559Cc4367CD1546A1A29bF';
 const OWNER_WALLET = '0x70997970c51812dc3a010c7d01b50e0d17dc79c8';
 const DEPLOYER_WALLET = '0x3c44cdddb6a900fa2b585dd299e03d12fa4293bc';
 const CREATE_RWA_FEE = '1000000000000000';
+const DEPLOY_FEE_TOKEN = '0x1c0e214bB702572E5582085d6E25c39A2B13510d';
 const OPEN_ROUTER_MODEL = 'test/model';
 const FILES_BASE_URL = 'https://files.test/files';
 const EVALUATION_EXCHANGE = 'evaluation';
@@ -65,6 +71,7 @@ describe('BusinessService (unit, fake repositories and clients)', () => {
   let businesses: FakeBusinessRepository;
   let openRouter: FakeOpenRouterClient;
   let signersManager: FakeSignersManagerClient;
+  let validatorsPool: FakeValidatorsPoolClient;
   let commitInbox: ReturnType<typeof mock<() => Promise<void>>>;
   // The proxy appends the commit closure, so the call sites keep one argument.
   let service: any;
@@ -73,6 +80,7 @@ describe('BusinessService (unit, fake repositories and clients)', () => {
     businesses = createFakeBusinessRepository();
     openRouter = createFakeOpenRouterClient(BUSINESS_AI_CONTENT);
     signersManager = createFakeSignersManagerClient();
+    validatorsPool = createFakeValidatorsPoolClient();
 
     // The service writes its rows (and the inbox marker) in one transaction.
     (mongoose.connection as unknown as { transaction: unknown }).transaction = async <T>(
@@ -84,6 +92,7 @@ describe('BusinessService (unit, fake repositories and clients)', () => {
       businesses as unknown as BusinessRepository,
       openRouter as unknown as OpenRouterClient,
       signersManager as unknown as SignersManagerClient,
+      validatorsPool as unknown as ValidatorsPoolClient,
       SUPPORTED_NETWORKS,
       OPEN_ROUTER_MODEL,
       FILES_BASE_URL,
@@ -326,10 +335,11 @@ describe('BusinessService (unit, fake repositories and clients)', () => {
       ownerWallet: OWNER_WALLET,
       deployerWallet: DEPLOYER_WALLET,
       createRWAFee: CREATE_RWA_FEE,
+      deployFeeToken: DEPLOY_FEE_TOKEN,
     });
     const after = Math.floor(Date.now() / 1000);
 
-    expect(result).toEqual({ taskId: DEFAULT_SIGNATURE_TASK_ID });
+    expect(result).toEqual({ taskId: DEFAULT_SIGNATURE_TASK_ID, fee: CREATE_RWA_FEE });
     expect(signersManager.createSignatureTask.post).toHaveBeenCalledTimes(1);
 
     const body = signersManager.createSignatureTask.post.mock.calls[0][0];
@@ -344,17 +354,19 @@ describe('BusinessService (unit, fake repositories and clients)', () => {
     // The hash must encode exactly the deployRWA parameters. This mirrors
     // BusinessService.generateMessageHash.
     const expectedHash = ethers.solidityPackedKeccak256(
-      ['uint256', 'address', 'address', 'string', 'uint256', 'string', 'string', 'string', 'address'],
+      ['uint256', 'address', 'address', 'string', 'address', 'uint256', 'string', 'string', 'string', 'address', 'uint256'],
       [
         BigInt(CHAIN_ID),
         ethers.getAddress(FACTORY_ADDRESS),
         ethers.getAddress(DEPLOYER_WALLET),
         'deployRWA',
+        ethers.getAddress(DEPLOY_FEE_TOKEN),
         BigInt(CREATE_RWA_FEE),
         created.id,
         OWNER_ID,
         OWNER_TYPE,
         ethers.getAddress(OWNER_WALLET),
+        BigInt(body.expired),
       ],
     );
     expect(body.hash).toBe(expectedHash);
@@ -373,12 +385,14 @@ describe('BusinessService (unit, fake repositories and clients)', () => {
       ownerWallet: OWNER_WALLET,
       deployerWallet: DEPLOYER_WALLET,
       createRWAFee: CREATE_RWA_FEE,
+      deployFeeToken: DEPLOY_FEE_TOKEN,
     });
     await service.requestApprovalSignatures({
       id: second.id,
       ownerWallet: OWNER_WALLET,
       deployerWallet: DEPLOYER_WALLET,
       createRWAFee: CREATE_RWA_FEE,
+      deployFeeToken: DEPLOY_FEE_TOKEN,
     });
 
     const firstHash = signersManager.createSignatureTask.post.mock.calls[0][0].hash;
@@ -396,6 +410,7 @@ describe('BusinessService (unit, fake repositories and clients)', () => {
         ownerWallet: OWNER_WALLET,
         deployerWallet: DEPLOYER_WALLET,
         createRWAFee: CREATE_RWA_FEE,
+        deployFeeToken: DEPLOY_FEE_TOKEN,
       }),
     ).rejects.toMatchObject({
       statusCode: 403,
@@ -417,6 +432,7 @@ describe('BusinessService (unit, fake repositories and clients)', () => {
         ownerWallet: OWNER_WALLET,
         deployerWallet: DEPLOYER_WALLET,
         createRWAFee: CREATE_RWA_FEE,
+        deployFeeToken: DEPLOY_FEE_TOKEN,
       }),
     ).rejects.toMatchObject({
       statusCode: 404,
@@ -446,10 +462,147 @@ describe('BusinessService (unit, fake repositories and clients)', () => {
         ownerWallet: OWNER_WALLET,
         deployerWallet: DEPLOYER_WALLET,
         createRWAFee: CREATE_RWA_FEE,
+        deployFeeToken: DEPLOY_FEE_TOKEN,
       }),
     ).rejects.toBe(taskError);
 
     expect(businesses.store.get(created.id)!.approvalSignaturesTaskId).toBeUndefined();
+  });
+
+  /* --------------------------- requestApprovalSignatures2 (reserve + pool) */
+
+  describe('requestApprovalSignatures2', () => {
+    const PARAMS = {
+      ownerWallet: OWNER_WALLET,
+      deployerWallet: DEPLOYER_WALLET,
+      createRWAFee: CREATE_RWA_FEE,
+      deployFeeToken: DEPLOY_FEE_TOKEN,
+    };
+
+    test('reserves, asks the pool for a task and stores the task id', async () => {
+      const created = await service.createBusiness(BUSINESS);
+
+      const before = Math.floor(Date.now() / 1000);
+      const result = await service.requestApprovalSignatures2({ id: created.id, ...PARAMS });
+      const after = Math.floor(Date.now() / 1000);
+
+      expect(result).toEqual({ taskId: DEFAULT_VALIDATION_TASK_ID, fee: CREATE_RWA_FEE });
+
+      const body = validatorsPool.createValidationTask.post.mock.calls[0][0];
+      expect(body.method).toBe('DEPLOY_BUSINESS');
+      expect(body.target).toBe(created.id);
+      expect(body.ownerId).toBe(OWNER_ID);
+      expect(body.ownerType).toBe(OWNER_TYPE);
+      expect(body.requiredSignatures).toBe(3);
+      expect(body.expired).toBeGreaterThanOrEqual(before + 86400);
+      expect(body.expired).toBeLessThanOrEqual(after + 86400);
+      expect(body).not.toHaveProperty('params');
+
+      const stored = businesses.store.get(created.id)!;
+      expect(stored.approvalSignaturesTaskId).toBe(DEFAULT_VALIDATION_TASK_ID);
+      expect(stored.approvalSignaturesTaskExpired).toBe(body.expired);
+      expect(stored.createRWAFee).toBe(CREATE_RWA_FEE);
+      expect(stored.deployFeeToken).toBe(DEPLOY_FEE_TOKEN);
+      expect(stored.deployerWallet).toBe(DEPLOYER_WALLET);
+      expect(stored.ownerWallet).toBe(OWNER_WALLET);
+
+      // The legacy signers-manager path is not touched.
+      expect(signersManager.createSignatureTask.post).toHaveBeenCalledTimes(0);
+    });
+
+    test('only one of several concurrent requests gets through to the pool', async () => {
+      const created = await service.createBusiness(BUSINESS);
+
+      const results = await Promise.allSettled([
+        service.requestApprovalSignatures2({ id: created.id, ...PARAMS }),
+        service.requestApprovalSignatures2({ id: created.id, ...PARAMS }),
+        service.requestApprovalSignatures2({ id: created.id, ...PARAMS }),
+      ]);
+
+      const fulfilled = results.filter((result) => result.status === 'fulfilled');
+      const rejected = results.filter((result) => result.status === 'rejected');
+
+      expect(fulfilled).toHaveLength(1);
+      expect(rejected).toHaveLength(2);
+      for (const result of rejected) {
+        expect((result as PromiseRejectedResult).reason).toMatchObject({
+          statusCode: 409,
+          code: 'APPROVAL_ALREADY_PENDING',
+        });
+      }
+
+      // The duplicates never reach the pool.
+      expect(validatorsPool.createValidationTask.post).toHaveBeenCalledTimes(1);
+    });
+
+    test('a business with a live reservation is rejected before the pool is called', async () => {
+      const created = await service.createBusiness(BUSINESS);
+      const live = Math.floor(Date.now() / 1000) + 3600;
+      await businesses.updateBusiness(created.id, { approvalSignaturesTaskExpired: live });
+
+      await expect(service.requestApprovalSignatures2({ id: created.id, ...PARAMS })).rejects.toMatchObject({
+        statusCode: 409,
+        code: 'APPROVAL_ALREADY_PENDING',
+      });
+
+      expect(validatorsPool.createValidationTask.post).toHaveBeenCalledTimes(0);
+    });
+
+    test('an expired reservation can be claimed again', async () => {
+      const created = await service.createBusiness(BUSINESS);
+      const expired = Math.floor(Date.now() / 1000) - 10;
+      await businesses.updateBusiness(created.id, { approvalSignaturesTaskExpired: expired });
+
+      const result = await service.requestApprovalSignatures2({ id: created.id, ...PARAMS });
+
+      expect(result.taskId).toBe(DEFAULT_VALIDATION_TASK_ID);
+      expect(validatorsPool.createValidationTask.post).toHaveBeenCalledTimes(1);
+    });
+
+    test('an already deployed business is never claimable', async () => {
+      const created = await service.createBusiness(BUSINESS);
+      await businesses.updateBusiness(created.id, { tokenAddress: '0x00000000000000000000000000000000000000aa' });
+
+      await expect(service.requestApprovalSignatures2({ id: created.id, ...PARAMS })).rejects.toMatchObject({
+        statusCode: 409,
+        code: 'APPROVAL_ALREADY_PENDING',
+      });
+
+      expect(validatorsPool.createValidationTask.post).toHaveBeenCalledTimes(0);
+    });
+
+    test('a pool error leaves the reservation held and stores no task id', async () => {
+      const created = await service.createBusiness(BUSINESS);
+      const taskError = new AppError({
+        message: 'Validators pool unavailable',
+        statusCode: 502,
+        code: 'UPSTREAM_ERROR',
+      });
+      validatorsPool.createValidationTask.post.mockImplementationOnce(async () => ({
+        data: null,
+        error: taskError,
+        status: 502,
+      }));
+
+      await expect(service.requestApprovalSignatures2({ id: created.id, ...PARAMS })).rejects.toBe(taskError);
+
+      const stored = businesses.store.get(created.id)!;
+      expect(stored.approvalSignaturesTaskId).toBeUndefined();
+      expect(stored.approvalSignaturesTaskExpired).toBeGreaterThan(Math.floor(Date.now() / 1000));
+    });
+
+    test('rejects with 404 NOT_FOUND when the chain has no network config', async () => {
+      const created = await service.createBusiness(BUSINESS);
+      businesses.store.get(created.id)!.chainId = '1';
+
+      await expect(service.requestApprovalSignatures2({ id: created.id, ...PARAMS })).rejects.toMatchObject({
+        statusCode: 404,
+        code: 'NOT_FOUND',
+        message: 'Network configuration not found for chain ID 1',
+      });
+
+      expect(validatorsPool.createValidationTask.post).toHaveBeenCalledTimes(0);
+    });
   });
 
   test('rejectApprovalSignatures: rejects an already deployed business with 403 NOT_ALLOWED', async () => {

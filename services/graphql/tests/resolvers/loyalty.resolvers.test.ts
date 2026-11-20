@@ -6,7 +6,7 @@
  * database, no broker.
  *
  * Auth note: the two mutations require an authenticated caller (401
- * UNAUTHORIZED); the four queries are unauthenticated pass-throughs.
+ * UNAUTHORIZED); the six queries are unauthenticated pass-throughs.
  */
 import { describe, expect, test } from 'bun:test';
 import type { GraphQLResolveInfo } from 'graphql';
@@ -15,38 +15,92 @@ import { createFakeContext, fakeUser } from '../fakes/context.fake';
 import { edenError, edenOk } from '../fakes/clients.fake';
 import { createReferrerWithdrawTask } from '../../src/graphql/modules/loyalty/resolvers/mutations/createReferrerWithdrawTask';
 import { registerReferral } from '../../src/graphql/modules/loyalty/resolvers/mutations/registerReferral';
-import { getFees } from '../../src/graphql/modules/loyalty/resolvers/queries/getFees';
+import { getProtocolFees } from '../../src/graphql/modules/loyalty/resolvers/queries/getProtocolFees';
 import { getReferrals } from '../../src/graphql/modules/loyalty/resolvers/queries/getReferrals';
-import { getReferrerClaimHistory } from '../../src/graphql/modules/loyalty/resolvers/queries/getReferrerClaimHistory';
-import { getReferrerWithdraws } from '../../src/graphql/modules/loyalty/resolvers/queries/getReferrerWithdraws';
+import { getReferrerBalances } from '../../src/graphql/modules/loyalty/resolvers/queries/getReferrerBalances';
+import { getReferrerRewards } from '../../src/graphql/modules/loyalty/resolvers/queries/getReferrerRewards';
+import { getReferrerWithdrawals } from '../../src/graphql/modules/loyalty/resolvers/queries/getReferrerWithdrawals';
+import { getUserFees } from '../../src/graphql/modules/loyalty/resolvers/queries/getUserFees';
 
 const INFO = {} as GraphQLResolveInfo;
-const ROW = {
+
+const PROTOCOL_FEES_ROW = {
   id: 'row-1',
-  userId: 'user-1',
-  amount: '',
-  blockNumber: 0,
-  chainId: '',
-  createdAt: 0,
+  eventType: 'Factory_CreateRWAFeeCollected',
+  chainId: '97',
+  userWallet: '0x1111111111111111111111111111111111111111',
+  feeToken: '0x2222222222222222222222222222222222222222',
+  poolAddress: undefined,
+  rwaAddress: '0x3333333333333333333333333333333333333333',
+  amount: '1000',
+  transactionHash: '0xabc',
   logIndex: 0,
-  referralWallet: '',
-  referrerId: '',
-  referrerWallet: '',
-  tokenAddress: '',
-  transactionHash: '',
+  blockNumber: 0,
+  createdAt: 0,
   updatedAt: 0,
-  buyCommissionAmount: '',
-  buyCommissionCount: 0,
-  poolCreationCommissionAmount: '',
-  poolCreationCommissionCount: 0,
-  referralRewardAmount: '',
-  referralRewardCount: 0,
-  sellCommissionAmount: '',
-  sellCommissionCount: 0,
-  tokenCreationCommissionAmount: '',
-  tokenCreationCommissionCount: 0,
-  userWallet: '',
-  totalWithdrawnAmount: '',
+};
+
+const REFERRAL_ROW = {
+  id: 'row-1',
+  userWallet: '0x1111111111111111111111111111111111111111',
+  userId: 'user-1',
+  referrerWallet: '0x2222222222222222222222222222222222222222',
+  referrerId: 'referrer-1',
+  createdAt: 0,
+  updatedAt: 0,
+};
+
+const REFERRER_BALANCE_ROW = {
+  id: 'row-1',
+  referrerWallet: '0x1111111111111111111111111111111111111111',
+  referrerId: 'referrer-1',
+  chainId: '97',
+  tokenAddress: '0x2222222222222222222222222222222222222222',
+  totalRewardAmount: '0',
+  totalWithdrawnAmount: '0',
+  taskId: undefined,
+  taskExpiredAt: undefined,
+  taskCooldown: undefined,
+  createdAt: 0,
+  updatedAt: 0,
+};
+
+const REFERRER_REWARD_ROW = {
+  id: 'row-1',
+  referrerWallet: '0x1111111111111111111111111111111111111111',
+  referrerId: 'referrer-1',
+  referralWallet: '0x3333333333333333333333333333333333333333',
+  chainId: '97',
+  tokenAddress: '0x2222222222222222222222222222222222222222',
+  amount: '0',
+  transactionHash: '0xabc',
+  logIndex: 0,
+  blockNumber: 0,
+  createdAt: 0,
+  updatedAt: 0,
+};
+
+const REFERRER_WITHDRAWAL_ROW = {
+  id: 'row-1',
+  referrerWallet: '0x1111111111111111111111111111111111111111',
+  referrerId: 'referrer-1',
+  chainId: '97',
+  tokenAddress: '0x2222222222222222222222222222222222222222',
+  amount: '0',
+  transactionHash: '0xabc',
+  logIndex: 0,
+  blockNumber: 0,
+  createdAt: 0,
+  updatedAt: 0,
+};
+
+const USER_FEES_ROW = {
+  userWallet: '0x1111111111111111111111111111111111111111',
+  chainId: '97',
+  feesTokenAddress: '0x2222222222222222222222222222222222222222',
+  totalProtocolFees: '0',
+  createRWAFee: '1000',
+  createPoolFeeRatio: '1000',
 };
 
 /** Full auth-service user records; wallets are read from these. */
@@ -60,51 +114,54 @@ const FILTER_INPUT = {
   offset: 20,
 };
 
-describe('gateway loyalty resolvers (unit, fake eden clients)', () => {
-  test('getFees: forwards filter, sort and pagination and returns the data', async () => {
-    const fake = createFakeContext();
-    fake.clients.loyaltyClient.getFees.post.mockImplementation(async () => edenOk([ROW]));
+const DEFAULTED_INPUT = {
+  filter: {},
+  sort: {},
+  limit: undefined,
+  offset: undefined,
+};
 
-    const result = await getFees!(
+describe('gateway loyalty resolvers (unit, fake eden clients)', () => {
+  test('getProtocolFees: forwards filter, sort and pagination and returns the data', async () => {
+    const fake = createFakeContext();
+    fake.clients.loyaltyClient.getProtocolFees.post.mockImplementation(async () => edenOk([PROTOCOL_FEES_ROW]));
+
+    const result = await getProtocolFees!(
       null as never,
       { input: FILTER_INPUT } as never,
       fake as unknown as GraphQLContext,
       INFO,
     );
 
-    expect(fake.clients.loyaltyClient.getFees.post).toHaveBeenCalledTimes(1);
-    expect(fake.clients.loyaltyClient.getFees.post).toHaveBeenCalledWith(FILTER_INPUT);
-    expect(result).toEqual([ROW]);
+    expect(fake.clients.loyaltyClient.getProtocolFees.post).toHaveBeenCalledTimes(1);
+    expect(fake.clients.loyaltyClient.getProtocolFees.post).toHaveBeenCalledWith(FILTER_INPUT);
+    expect(result).toEqual([PROTOCOL_FEES_ROW]);
   });
 
-  test('getFees: defaults filter/sort to {} when input is omitted and needs no caller', async () => {
+  test('getProtocolFees: defaults filter/sort to {} when input is omitted and needs no caller', async () => {
     const fake = createFakeContext();
-    fake.clients.loyaltyClient.getFees.post.mockImplementation(async () => edenOk([ROW]));
+    fake.clients.loyaltyClient.getProtocolFees.post.mockImplementation(async () => edenOk([PROTOCOL_FEES_ROW]));
 
-    const result = await getFees!(null as never, {} as never, fake as unknown as GraphQLContext, INFO);
+    const result = await getProtocolFees!(null as never, {} as never, fake as unknown as GraphQLContext, INFO);
 
-    expect(fake.clients.loyaltyClient.getFees.post).toHaveBeenCalledWith({
-      filter: {},
-      sort: {},
-      limit: undefined,
-      offset: undefined,
-    });
-    expect(result).toEqual([ROW]);
+    expect(fake.clients.loyaltyClient.getProtocolFees.post).toHaveBeenCalledWith(DEFAULTED_INPUT);
+    expect(result).toEqual([PROTOCOL_FEES_ROW]);
   });
 
-  test('getFees: maps an upstream failure to 502 BAD_GATEWAY', async () => {
+  test('getProtocolFees: maps an upstream failure to 502 BAD_GATEWAY', async () => {
     const fake = createFakeContext();
-    fake.clients.loyaltyClient.getFees.post.mockImplementation(async () => edenError(500, 'INTERNAL_ERROR', 'boom'));
+    fake.clients.loyaltyClient.getProtocolFees.post.mockImplementation(async () =>
+      edenError(500, 'INTERNAL_ERROR', 'boom'),
+    );
 
-    await expect(getFees!(null as never, {} as never, fake as unknown as GraphQLContext, INFO)).rejects.toMatchObject({
-      statusCode: 502,
-      code: 'BAD_GATEWAY',
-    });
+    await expect(
+      getProtocolFees!(null as never, {} as never, fake as unknown as GraphQLContext, INFO),
+    ).rejects.toMatchObject({ statusCode: 502, code: 'BAD_GATEWAY' });
   });
 
   test('getReferrals: forwards filter, sort and pagination and returns the data', async () => {
     const fake = createFakeContext();
-    fake.clients.loyaltyClient.getReferrals.post.mockImplementation(async () => edenOk([ROW]));
+    fake.clients.loyaltyClient.getReferrals.post.mockImplementation(async () => edenOk([REFERRAL_ROW]));
 
     const result = await getReferrals!(
       null as never,
@@ -115,22 +172,17 @@ describe('gateway loyalty resolvers (unit, fake eden clients)', () => {
 
     expect(fake.clients.loyaltyClient.getReferrals.post).toHaveBeenCalledTimes(1);
     expect(fake.clients.loyaltyClient.getReferrals.post).toHaveBeenCalledWith(FILTER_INPUT);
-    expect(result).toEqual([ROW]);
+    expect(result).toEqual([REFERRAL_ROW]);
   });
 
   test('getReferrals: defaults filter/sort to {} when input is omitted and needs no caller', async () => {
     const fake = createFakeContext();
-    fake.clients.loyaltyClient.getReferrals.post.mockImplementation(async () => edenOk([ROW]));
+    fake.clients.loyaltyClient.getReferrals.post.mockImplementation(async () => edenOk([REFERRAL_ROW]));
 
     const result = await getReferrals!(null as never, {} as never, fake as unknown as GraphQLContext, INFO);
 
-    expect(fake.clients.loyaltyClient.getReferrals.post).toHaveBeenCalledWith({
-      filter: {},
-      sort: {},
-      limit: undefined,
-      offset: undefined,
-    });
-    expect(result).toEqual([ROW]);
+    expect(fake.clients.loyaltyClient.getReferrals.post).toHaveBeenCalledWith(DEFAULTED_INPUT);
+    expect(result).toEqual([REFERRAL_ROW]);
   });
 
   test('getReferrals: maps an upstream failure to 502 BAD_GATEWAY', async () => {
@@ -141,100 +193,162 @@ describe('gateway loyalty resolvers (unit, fake eden clients)', () => {
 
     await expect(
       getReferrals!(null as never, {} as never, fake as unknown as GraphQLContext, INFO),
-    ).rejects.toMatchObject({
-      statusCode: 502,
-      code: 'BAD_GATEWAY',
-    });
+    ).rejects.toMatchObject({ statusCode: 502, code: 'BAD_GATEWAY' });
   });
 
-  test('getReferrerWithdraws: forwards filter, sort and pagination and returns the data', async () => {
+  test('getReferrerBalances: forwards filter, sort and pagination and returns the data', async () => {
     const fake = createFakeContext();
-    fake.clients.loyaltyClient.getReferrerWithdraws.post.mockImplementation(async () => edenOk([ROW]));
+    fake.clients.loyaltyClient.getReferrerBalances.post.mockImplementation(async () => edenOk([REFERRER_BALANCE_ROW]));
 
-    const result = await getReferrerWithdraws!(
+    const result = await getReferrerBalances!(
       null as never,
       { input: FILTER_INPUT } as never,
       fake as unknown as GraphQLContext,
       INFO,
     );
 
-    expect(fake.clients.loyaltyClient.getReferrerWithdraws.post).toHaveBeenCalledTimes(1);
-    expect(fake.clients.loyaltyClient.getReferrerWithdraws.post).toHaveBeenCalledWith(FILTER_INPUT);
-    expect(result).toEqual([ROW]);
+    expect(fake.clients.loyaltyClient.getReferrerBalances.post).toHaveBeenCalledTimes(1);
+    expect(fake.clients.loyaltyClient.getReferrerBalances.post).toHaveBeenCalledWith(FILTER_INPUT);
+    expect(result).toEqual([REFERRER_BALANCE_ROW]);
   });
 
-  test('getReferrerWithdraws: defaults filter/sort to {} when input is omitted and needs no caller', async () => {
+  test('getReferrerBalances: defaults filter/sort to {} when input is omitted and needs no caller', async () => {
     const fake = createFakeContext();
-    fake.clients.loyaltyClient.getReferrerWithdraws.post.mockImplementation(async () => edenOk([ROW]));
+    fake.clients.loyaltyClient.getReferrerBalances.post.mockImplementation(async () => edenOk([REFERRER_BALANCE_ROW]));
 
-    const result = await getReferrerWithdraws!(null as never, {} as never, fake as unknown as GraphQLContext, INFO);
+    const result = await getReferrerBalances!(null as never, {} as never, fake as unknown as GraphQLContext, INFO);
 
-    expect(fake.clients.loyaltyClient.getReferrerWithdraws.post).toHaveBeenCalledWith({
-      filter: {},
-      sort: {},
-      limit: undefined,
-      offset: undefined,
-    });
-    expect(result).toEqual([ROW]);
+    expect(fake.clients.loyaltyClient.getReferrerBalances.post).toHaveBeenCalledWith(DEFAULTED_INPUT);
+    expect(result).toEqual([REFERRER_BALANCE_ROW]);
   });
 
-  test('getReferrerWithdraws: maps an upstream failure to 502 BAD_GATEWAY', async () => {
+  test('getReferrerBalances: maps an upstream failure to 502 BAD_GATEWAY', async () => {
     const fake = createFakeContext();
-    fake.clients.loyaltyClient.getReferrerWithdraws.post.mockImplementation(async () =>
+    fake.clients.loyaltyClient.getReferrerBalances.post.mockImplementation(async () =>
       edenError(500, 'INTERNAL_ERROR', 'boom'),
     );
 
     await expect(
-      getReferrerWithdraws!(null as never, {} as never, fake as unknown as GraphQLContext, INFO),
-    ).rejects.toMatchObject({
-      statusCode: 502,
-      code: 'BAD_GATEWAY',
-    });
+      getReferrerBalances!(null as never, {} as never, fake as unknown as GraphQLContext, INFO),
+    ).rejects.toMatchObject({ statusCode: 502, code: 'BAD_GATEWAY' });
   });
 
-  test('getReferrerClaimHistory: forwards filter, sort and pagination and returns the data', async () => {
+  test('getReferrerRewards: forwards filter, sort and pagination and returns the data', async () => {
     const fake = createFakeContext();
-    fake.clients.loyaltyClient.getReferrerClaimHistory.post.mockImplementation(async () => edenOk([ROW]));
+    fake.clients.loyaltyClient.getReferrerRewards.post.mockImplementation(async () => edenOk([REFERRER_REWARD_ROW]));
 
-    const result = await getReferrerClaimHistory!(
+    const result = await getReferrerRewards!(
       null as never,
       { input: FILTER_INPUT } as never,
       fake as unknown as GraphQLContext,
       INFO,
     );
 
-    expect(fake.clients.loyaltyClient.getReferrerClaimHistory.post).toHaveBeenCalledTimes(1);
-    expect(fake.clients.loyaltyClient.getReferrerClaimHistory.post).toHaveBeenCalledWith(FILTER_INPUT);
-    expect(result).toEqual([ROW]);
+    expect(fake.clients.loyaltyClient.getReferrerRewards.post).toHaveBeenCalledTimes(1);
+    expect(fake.clients.loyaltyClient.getReferrerRewards.post).toHaveBeenCalledWith(FILTER_INPUT);
+    expect(result).toEqual([REFERRER_REWARD_ROW]);
   });
 
-  test('getReferrerClaimHistory: defaults filter/sort to {} when input is omitted and needs no caller', async () => {
+  test('getReferrerRewards: defaults filter/sort to {} when input is omitted and needs no caller', async () => {
     const fake = createFakeContext();
-    fake.clients.loyaltyClient.getReferrerClaimHistory.post.mockImplementation(async () => edenOk([ROW]));
+    fake.clients.loyaltyClient.getReferrerRewards.post.mockImplementation(async () => edenOk([REFERRER_REWARD_ROW]));
 
-    const result = await getReferrerClaimHistory!(null as never, {} as never, fake as unknown as GraphQLContext, INFO);
+    const result = await getReferrerRewards!(null as never, {} as never, fake as unknown as GraphQLContext, INFO);
 
-    expect(fake.clients.loyaltyClient.getReferrerClaimHistory.post).toHaveBeenCalledWith({
-      filter: {},
-      sort: {},
-      limit: undefined,
-      offset: undefined,
-    });
-    expect(result).toEqual([ROW]);
+    expect(fake.clients.loyaltyClient.getReferrerRewards.post).toHaveBeenCalledWith(DEFAULTED_INPUT);
+    expect(result).toEqual([REFERRER_REWARD_ROW]);
   });
 
-  test('getReferrerClaimHistory: maps an upstream failure to 502 BAD_GATEWAY', async () => {
+  test('getReferrerRewards: maps an upstream failure to 502 BAD_GATEWAY', async () => {
     const fake = createFakeContext();
-    fake.clients.loyaltyClient.getReferrerClaimHistory.post.mockImplementation(async () =>
+    fake.clients.loyaltyClient.getReferrerRewards.post.mockImplementation(async () =>
       edenError(500, 'INTERNAL_ERROR', 'boom'),
     );
 
     await expect(
-      getReferrerClaimHistory!(null as never, {} as never, fake as unknown as GraphQLContext, INFO),
-    ).rejects.toMatchObject({
-      statusCode: 502,
-      code: 'BAD_GATEWAY',
-    });
+      getReferrerRewards!(null as never, {} as never, fake as unknown as GraphQLContext, INFO),
+    ).rejects.toMatchObject({ statusCode: 502, code: 'BAD_GATEWAY' });
+  });
+
+  test('getReferrerWithdrawals: forwards filter, sort and pagination and returns the data', async () => {
+    const fake = createFakeContext();
+    fake.clients.loyaltyClient.getReferrerWithdrawals.post.mockImplementation(async () => edenOk([REFERRER_WITHDRAWAL_ROW]));
+
+    const result = await getReferrerWithdrawals!(
+      null as never,
+      { input: FILTER_INPUT } as never,
+      fake as unknown as GraphQLContext,
+      INFO,
+    );
+
+    expect(fake.clients.loyaltyClient.getReferrerWithdrawals.post).toHaveBeenCalledTimes(1);
+    expect(fake.clients.loyaltyClient.getReferrerWithdrawals.post).toHaveBeenCalledWith(FILTER_INPUT);
+    expect(result).toEqual([REFERRER_WITHDRAWAL_ROW]);
+  });
+
+  test('getReferrerWithdrawals: defaults filter/sort to {} when input is omitted and needs no caller', async () => {
+    const fake = createFakeContext();
+    fake.clients.loyaltyClient.getReferrerWithdrawals.post.mockImplementation(async () => edenOk([REFERRER_WITHDRAWAL_ROW]));
+
+    const result = await getReferrerWithdrawals!(null as never, {} as never, fake as unknown as GraphQLContext, INFO);
+
+    expect(fake.clients.loyaltyClient.getReferrerWithdrawals.post).toHaveBeenCalledWith(DEFAULTED_INPUT);
+    expect(result).toEqual([REFERRER_WITHDRAWAL_ROW]);
+  });
+
+  test('getReferrerWithdrawals: maps an upstream failure to 502 BAD_GATEWAY', async () => {
+    const fake = createFakeContext();
+    fake.clients.loyaltyClient.getReferrerWithdrawals.post.mockImplementation(async () =>
+      edenError(500, 'INTERNAL_ERROR', 'boom'),
+    );
+
+    await expect(
+      getReferrerWithdrawals!(null as never, {} as never, fake as unknown as GraphQLContext, INFO),
+    ).rejects.toMatchObject({ statusCode: 502, code: 'BAD_GATEWAY' });
+  });
+
+  test('getUserFees: forwards the wallet, chain and token and returns the fee tier', async () => {
+    const fake = createFakeContext();
+    fake.clients.loyaltyClient.getUserFees.post.mockImplementation(async () => edenOk(USER_FEES_ROW));
+
+    const input = {
+      userWallet: USER_FEES_ROW.userWallet,
+      chainId: USER_FEES_ROW.chainId,
+      feesTokenAddress: USER_FEES_ROW.feesTokenAddress,
+    };
+
+    const result = await getUserFees!(
+      null as never,
+      { input } as never,
+      fake as unknown as GraphQLContext,
+      INFO,
+    );
+
+    expect(fake.clients.loyaltyClient.getUserFees.post).toHaveBeenCalledTimes(1);
+    expect(fake.clients.loyaltyClient.getUserFees.post).toHaveBeenCalledWith(input);
+    expect(result).toEqual(USER_FEES_ROW);
+  });
+
+  test('getUserFees: maps an upstream failure to 502 BAD_GATEWAY', async () => {
+    const fake = createFakeContext();
+    fake.clients.loyaltyClient.getUserFees.post.mockImplementation(async () =>
+      edenError(500, 'INTERNAL_ERROR', 'boom'),
+    );
+
+    await expect(
+      getUserFees!(
+        null as never,
+        {
+          input: {
+            userWallet: USER_FEES_ROW.userWallet,
+            chainId: USER_FEES_ROW.chainId,
+            feesTokenAddress: USER_FEES_ROW.feesTokenAddress,
+          },
+        } as never,
+        fake as unknown as GraphQLContext,
+        INFO,
+      ),
+    ).rejects.toMatchObject({ statusCode: 502, code: 'BAD_GATEWAY' });
   });
 
   test('registerReferral: rejects an anonymous caller with 401 UNAUTHORIZED', async () => {
@@ -255,7 +369,7 @@ describe('gateway loyalty resolvers (unit, fake eden clients)', () => {
   test('registerReferral: registers without a referrer when referrerId is omitted', async () => {
     const fake = createFakeContext({ user: fakeUser });
     fake.clients.authClient.getUser.post.mockImplementation(async () => edenOk(CALLER));
-    fake.clients.loyaltyClient.registerReferral.post.mockImplementation(async () => edenOk(ROW));
+    fake.clients.loyaltyClient.registerReferral.post.mockImplementation(async () => edenOk(REFERRAL_ROW));
 
     const result = await registerReferral!(
       null as never,
@@ -273,7 +387,7 @@ describe('gateway loyalty resolvers (unit, fake eden clients)', () => {
       referrerWallet: undefined,
       referrerId: undefined,
     });
-    expect(result).toEqual(ROW);
+    expect(result).toEqual(REFERRAL_ROW);
   });
 
   test('registerReferral: resolves the referrer wallet from the auth service when referrerId is set', async () => {
@@ -281,7 +395,7 @@ describe('gateway loyalty resolvers (unit, fake eden clients)', () => {
     fake.clients.authClient.getUser.post
       .mockImplementationOnce(async () => edenOk(CALLER))
       .mockImplementationOnce(async () => edenOk(REFERRER));
-    fake.clients.loyaltyClient.registerReferral.post.mockImplementation(async () => edenOk(ROW));
+    fake.clients.loyaltyClient.registerReferral.post.mockImplementation(async () => edenOk(REFERRAL_ROW));
 
     const result = await registerReferral!(
       null as never,
@@ -300,7 +414,7 @@ describe('gateway loyalty resolvers (unit, fake eden clients)', () => {
       referrerWallet: REFERRER.wallet,
       referrerId: 'referrer-2',
     });
-    expect(result).toEqual(ROW);
+    expect(result).toEqual(REFERRAL_ROW);
   });
 
   test('registerReferral: a failed referrer lookup is swallowed and the referral is registered without a wallet', async () => {
@@ -308,7 +422,7 @@ describe('gateway loyalty resolvers (unit, fake eden clients)', () => {
     fake.clients.authClient.getUser.post
       .mockImplementationOnce(async () => edenOk(CALLER))
       .mockImplementationOnce(async () => edenError(404, 'NOT_FOUND', 'no referrer'));
-    fake.clients.loyaltyClient.registerReferral.post.mockImplementation(async () => edenOk(ROW));
+    fake.clients.loyaltyClient.registerReferral.post.mockImplementation(async () => edenOk(REFERRAL_ROW));
 
     const result = await registerReferral!(
       null as never,
@@ -324,7 +438,7 @@ describe('gateway loyalty resolvers (unit, fake eden clients)', () => {
       referrerWallet: undefined,
       referrerId: 'referrer-2',
     });
-    expect(result).toEqual(ROW);
+    expect(result).toEqual(REFERRAL_ROW);
   });
 
   test('registerReferral: maps a failed caller lookup to 502 BAD_GATEWAY without calling the loyalty service', async () => {
@@ -355,7 +469,7 @@ describe('gateway loyalty resolvers (unit, fake eden clients)', () => {
     await expect(
       createReferrerWithdrawTask!(
         null as never,
-        { input: { chainId: '56', tokenAddress: '0x4444', amount: '1000' } } as never,
+        { input: { chainId: '56', tokenAddress: '0x4444444444444444444444444444444444444444', amount: '1000' } } as never,
         fake as unknown as GraphQLContext,
         INFO,
       ),
@@ -367,7 +481,7 @@ describe('gateway loyalty resolvers (unit, fake eden clients)', () => {
   test('createReferrerWithdrawTask: fills the referrer wallet from auth and forwards the input', async () => {
     const fake = createFakeContext({ user: fakeUser });
     fake.clients.authClient.getUser.post.mockImplementation(async () => edenOk(CALLER));
-    fake.clients.loyaltyClient.createReferrerWithdrawTask.post.mockImplementation(async () => edenOk(ROW));
+    fake.clients.loyaltyClient.createReferrerWithdrawTask.post.mockImplementation(async () => edenOk(REFERRER_BALANCE_ROW));
 
     const result = await createReferrerWithdrawTask!(
       null as never,
@@ -384,7 +498,7 @@ describe('gateway loyalty resolvers (unit, fake eden clients)', () => {
       tokenAddress: '0x4444444444444444444444444444444444444444',
       amount: '1000',
     });
-    expect(result).toEqual(ROW);
+    expect(result).toEqual(REFERRER_BALANCE_ROW);
   });
 
   test('createReferrerWithdrawTask: maps a failed caller lookup to 502 BAD_GATEWAY without calling the loyalty service', async () => {

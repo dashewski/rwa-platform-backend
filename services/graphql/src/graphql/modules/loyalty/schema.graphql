@@ -1,22 +1,18 @@
 scalar JSON
 
-# Fees type
-type Fees {
+# Protocol fee event type
+type ProtocolFees {
   id: ID!
-  userWallet: String!
-  userId: String!
+  eventType: String!
   chainId: String!
-  tokenAddress: String!
-  buyCommissionAmount: String!
-  sellCommissionAmount: String!
-  tokenCreationCommissionAmount: String!
-  poolCreationCommissionAmount: String!
-  referralRewardAmount: String!
-  buyCommissionCount: Int!
-  sellCommissionCount: Int!
-  tokenCreationCommissionCount: Int!
-  poolCreationCommissionCount: Int!
-  referralRewardCount: Int!
+  userWallet: String!
+  feeToken: String!
+  poolAddress: String
+  rwaAddress: String!
+  amount: String!
+  transactionHash: String!
+  logIndex: Int!
+  blockNumber: Int!
   createdAt: Float!
   updatedAt: Float!
 }
@@ -32,13 +28,14 @@ type Referral {
   updatedAt: Float!
 }
 
-# Referrer withdraw type
-type ReferrerWithdraw {
+# Referrer balance type
+type ReferrerBalance {
   id: ID!
   referrerWallet: String!
   referrerId: String!
   chainId: String!
   tokenAddress: String!
+  totalRewardAmount: String!
   totalWithdrawnAmount: String!
   taskId: String
   taskExpiredAt: Float
@@ -47,8 +44,8 @@ type ReferrerWithdraw {
   updatedAt: Float!
 }
 
-# Referrer claim history type
-type ReferrerClaimHistory {
+# Referrer reward accrual type
+type ReferrerReward {
   id: ID!
   referrerWallet: String!
   referrerId: String!
@@ -63,6 +60,31 @@ type ReferrerClaimHistory {
   updatedAt: Float!
 }
 
+# Referrer withdrawal type
+type ReferrerWithdrawal {
+  id: ID!
+  referrerWallet: String!
+  referrerId: String!
+  chainId: String!
+  tokenAddress: String!
+  amount: String!
+  transactionHash: String!
+  logIndex: Int!
+  blockNumber: Int!
+  createdAt: Float!
+  updatedAt: Float!
+}
+
+# User fees rates
+type UserFees {
+  userWallet: String!
+  chainId: String!
+  feesTokenAddress: String!
+  totalProtocolFees: String!
+  createRWAFee: String!
+  createPoolFeeRatio: String!
+}
+
 # Register referral input
 input RegisterReferralInput {
   referrerId: String
@@ -75,8 +97,8 @@ input CreateReferrerWithdrawTaskInput {
   amount: String!
 }
 
-# Get fees filter input
-input GetFeesFilterInput {
+# Get protocol fees filter input
+input GetProtocolFeesFilterInput {
   filter: JSON
   sort: JSON
   limit: Int
@@ -91,34 +113,55 @@ input GetReferralsFilterInput {
   offset: Int
 }
 
-# Get referrer withdraws filter input
-input GetReferrerWithdrawsFilterInput {
+# Get referrer balances filter input
+input GetReferrerBalancesFilterInput {
   filter: JSON
   sort: JSON
   limit: Int
   offset: Int
 }
 
-# Get referrer claim history filter input
-input GetReferrerClaimHistoryFilterInput {
+# Get referrer rewards filter input
+input GetReferrerRewardsFilterInput {
   filter: JSON
   sort: JSON
   limit: Int
   offset: Int
+}
+
+# Get referrer withdrawals filter input
+input GetReferrerWithdrawalsFilterInput {
+  filter: JSON
+  sort: JSON
+  limit: Int
+  offset: Int
+}
+
+# Get user fees filter input
+input GetUserFeesFilterInput {
+  userWallet: String!
+  chainId: String!
+  feesTokenAddress: String!
 }
 
 extend type Query {
-  # Get fees list with filters
-  getFees(input: GetFeesFilterInput): [Fees!]!
+  # Get protocol fees list with filters
+  getProtocolFees(input: GetProtocolFeesFilterInput): [ProtocolFees!]!
+
+  # Get user fees rates
+  getUserFees(input: GetUserFeesFilterInput!): UserFees!
 
   # Get referrals list with filters
   getReferrals(input: GetReferralsFilterInput): [Referral!]!
 
-  # Get referrer withdraws list with filters
-  getReferrerWithdraws(input: GetReferrerWithdrawsFilterInput): [ReferrerWithdraw!]!
+  # Get referrer balances list with filters
+  getReferrerBalances(input: GetReferrerBalancesFilterInput): [ReferrerBalance!]!
 
-  # Get referrer claim history list with filters
-  getReferrerClaimHistory(input: GetReferrerClaimHistoryFilterInput): [ReferrerClaimHistory!]!
+  # Get referrer rewards list with filters
+  getReferrerRewards(input: GetReferrerRewardsFilterInput): [ReferrerReward!]!
+
+  # Get referrer withdrawals list with filters
+  getReferrerWithdrawals(input: GetReferrerWithdrawalsFilterInput): [ReferrerWithdrawal!]!
 }
 
 extend type Mutation {
@@ -126,5 +169,5 @@ extend type Mutation {
   registerReferral(input: RegisterReferralInput!): Referral!
 
   # Create referrer withdraw task
-  createReferrerWithdrawTask(input: CreateReferrerWithdrawTaskInput!): ReferrerWithdraw!
+  createReferrerWithdrawTask(input: CreateReferrerWithdrawTaskInput!): ReferrerBalance!
 }

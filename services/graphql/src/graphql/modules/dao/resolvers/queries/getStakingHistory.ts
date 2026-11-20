@@ -11,7 +11,7 @@ export const getStakingHistory: QueryResolvers['getStakingHistory'] = async (_pa
 
   if (response.error) {
     throw new AppError({
-      message: 'Failed to get staking history',
+      message: 'Failed to get stakingHistory',
       statusCode: 502,
       code: 'BAD_GATEWAY',
     });

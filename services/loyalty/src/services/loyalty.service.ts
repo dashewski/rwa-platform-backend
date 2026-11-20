@@ -1,21 +1,22 @@
 import { MetricsDecorator } from '@shared/monitoring/src/metricsDecorator';
 import { LogDecorator } from '@shared/monitoring/src/logDecorator';
-import { FeesRepository } from '../repositories/fees.repository';
+import { ProtocolFeesRepository } from '../repositories/protocolFees.repository';
 import { ReferralRepository } from '../repositories/referral.repository';
 import type { BlockchainEvent } from '@shared/blockchain';
 import type { SortOrder } from 'mongoose';
 import mongoose from 'mongoose';
 import type { IReferralEntity } from '../models/entity/referral.entity';
-import type { IFeesEntity } from '../models/entity/fees.entity';
+import type { IProtocolFeesEntity } from '../models/entity/protocolFees.entity';
 import type { SignersManagerClient } from '../clients/eden.clients';
 import { AppError } from '@shared/errors/app-errors';
 import { ethers } from 'ethers';
-import { ReferrerWithdrawRepository } from '../repositories/referrerWithdraw.repository';
-import { ReferrerClaimHistoryRepository } from '../repositories/referrerClaimHistory.repository';
-import { CommissionHistoryRepository } from '../repositories/commissionHistory.repository';
-import type { IReferrerWithdrawEntity } from '../models/entity/referrerWithdraw.entity';
-import type { IReferrerClaimHistoryEntity } from '../models/entity/referrerClaimHistory.entity';
-import type { ICommissionHistoryEntity } from '../models/entity/commissionHistory.entity';
+import { ReferrerBalanceRepository } from '../repositories/referrerBalance.repository';
+import { ReferrerRewardRepository } from '../repositories/referrerReward.repository';
+import { ReferrerWithdrawalRepository } from '../repositories/referrerWithdrawal.repository';
+import { UserFeesRepository } from '../repositories/userFees.repository';
+import type { IReferrerBalanceEntity } from '../models/entity/referrerBalance.entity';
+import type { IReferrerRewardEntity } from '../models/entity/referrerReward.entity';
+import type { IReferrerWithdrawalEntity } from '../models/entity/referrerWithdrawal.entity';
 import { TraceDecorator } from '@shared/monitoring/src/traceDecorator';
 import { setSpanAttributes } from '@shared/monitoring/src/tracing';
 
@@ -26,12 +27,14 @@ interface NetworkConfig {
 
 export class LoyaltyService {
   constructor(
-    private readonly feesRepository: FeesRepository,
+    private readonly protocolFeesRepository: ProtocolFeesRepository,
     private readonly referralRepository: ReferralRepository,
-    private readonly referrerWithdrawRepository: ReferrerWithdrawRepository,
-    private readonly referrerClaimHistoryRepository: ReferrerClaimHistoryRepository,
-    private readonly commissionHistoryRepository: CommissionHistoryRepository,
-    private readonly referralRewardPercentage: number,
+    private readonly referrerBalanceRepository: ReferrerBalanceRepository,
+    private readonly referrerRewardRepository: ReferrerRewardRepository,
+    private readonly referrerWithdrawalRepository: ReferrerWithdrawalRepository,
+    private readonly userFeesRepository: UserFeesRepository,
+    private readonly referralRewardBasisPoints: number,
+    private readonly feeTokenDecimals: Record<string, Record<string, number>>,
     private readonly signersManagerClient: SignersManagerClient,
     private readonly supportedNetworks: NetworkConfig[],
   ) {
@@ -54,9 +57,6 @@ export class LoyaltyService {
     return network;
   }
 
-  /**
-   * Process Factory_CreateRWAFeeCollected event
-   */
   @TraceDecorator()
   @MetricsDecorator()
   @LogDecorator({
@@ -69,7 +69,8 @@ export class LoyaltyService {
     event: BlockchainEvent<{
       sender: string;
       amount: string;
-      token: string;
+      feeToken: string;
+      rwaAddress: string;
     }>,
     commitInbox: () => Promise<void>,
   ) {
@@ -78,46 +79,29 @@ export class LoyaltyService {
       transactionHash: event.transactionHash,
       chainId: String(event.chainId),
     });
-    const { amount, token } = event.data;
+    const { amount, feeToken, rwaAddress } = event.data;
     const sender = event.data.sender.toLowerCase();
-
-    const userReferral = await this.referralRepository.findByUserWallet(sender);
-    if (!userReferral) {
-      throw new AppError({
-        message: `Referral not found for wallet ${sender}`,
-        statusCode: 404,
-        code: 'NOT_FOUND',
-      });
-    }
+    const chainId = String(event.chainId);
 
     await mongoose.connection.transaction(async () => {
-      await this.feesRepository.addTokenCreationCommission(
-        sender,
-        userReferral.userId,
-        String(event.chainId),
-        token,
-        amount,
-      );
-
-      // Record commission history
-      await this.commissionHistoryRepository.create({
+      await this.protocolFeesRepository.create({
+        eventType: 'Factory_CreateRWAFeeCollected',
+        chainId,
         userWallet: sender,
-        userId: userReferral.userId,
-        chainId: String(event.chainId),
-        tokenAddress: token,
-        amount: amount,
-        actionType: 'token_creation_commission',
+        feeToken: feeToken.toLowerCase(),
+        rwaAddress: rwaAddress.toLowerCase(),
+        amount: mongoose.Types.Decimal128.fromString(amount),
         transactionHash: event.transactionHash,
-        relatedUserWallet: undefined,
-        relatedUserId: undefined,
+        logIndex: event.logIndex,
+        blockNumber: event.blockNumber,
       });
 
-      // Process referral reward if user has referrer
+      await this.userFeesRepository.addProtocolFees(sender, chainId, feeToken.toLowerCase(), amount);
+
       await this.processReferralReward(
         sender,
-        userReferral.userId,
-        String(event.chainId),
-        token,
+        chainId,
+        feeToken,
         amount,
         event.transactionHash,
         event.logIndex,
@@ -127,9 +111,6 @@ export class LoyaltyService {
     });
   }
 
-  /**
-   * Process Factory_CreatePoolFeeCollected event
-   */
   @TraceDecorator()
   @MetricsDecorator()
   @LogDecorator({
@@ -142,7 +123,9 @@ export class LoyaltyService {
     event: BlockchainEvent<{
       sender: string;
       amount: string;
-      token: string;
+      feeToken: string;
+      rwaAddress: string;
+      poolAddress: string;
     }>,
     commitInbox: () => Promise<void>,
   ) {
@@ -151,46 +134,30 @@ export class LoyaltyService {
       transactionHash: event.transactionHash,
       chainId: String(event.chainId),
     });
-    const { amount, token } = event.data;
+    const { amount, feeToken, rwaAddress, poolAddress } = event.data;
     const sender = event.data.sender.toLowerCase();
-
-    const userReferral = await this.referralRepository.findByUserWallet(sender);
-    if (!userReferral) {
-      throw new AppError({
-        message: `Referral not found for wallet ${sender}`,
-        statusCode: 404,
-        code: 'NOT_FOUND',
-      });
-    }
+    const chainId = String(event.chainId);
 
     await mongoose.connection.transaction(async () => {
-      await this.feesRepository.addPoolCreationCommission(
-        sender,
-        userReferral.userId,
-        String(event.chainId),
-        token,
-        amount,
-      );
-
-      // Record commission history
-      await this.commissionHistoryRepository.create({
+      await this.protocolFeesRepository.create({
+        eventType: 'Factory_CreatePoolFeeCollected',
+        chainId,
         userWallet: sender,
-        userId: userReferral.userId,
-        chainId: String(event.chainId),
-        tokenAddress: token,
-        amount: amount,
-        actionType: 'pool_creation_commission',
+        feeToken: feeToken.toLowerCase(),
+        poolAddress: poolAddress.toLowerCase(),
+        rwaAddress: rwaAddress.toLowerCase(),
+        amount: mongoose.Types.Decimal128.fromString(amount),
         transactionHash: event.transactionHash,
-        relatedUserWallet: undefined,
-        relatedUserId: undefined,
+        logIndex: event.logIndex,
+        blockNumber: event.blockNumber,
       });
 
-      // Process referral reward if user has referrer
+      await this.userFeesRepository.addProtocolFees(sender, chainId, feeToken.toLowerCase(), amount);
+
       await this.processReferralReward(
         sender,
-        userReferral.userId,
-        String(event.chainId),
-        token,
+        chainId,
+        feeToken,
         amount,
         event.transactionHash,
         event.logIndex,
@@ -200,9 +167,6 @@ export class LoyaltyService {
     });
   }
 
-  /**
-   * Process Pool_RwaMinted event (buy commission)
-   */
   @TraceDecorator()
   @MetricsDecorator()
   @LogDecorator({
@@ -213,6 +177,7 @@ export class LoyaltyService {
   })
   async processRwaMinted(
     event: BlockchainEvent<{
+      emittedFrom: string;
       minter: string;
       rwaAmountMinted: string;
       holdAmountPaid: string;
@@ -220,8 +185,7 @@ export class LoyaltyService {
       percentBefore: string;
       userPercent: string;
       targetReached: boolean;
-      businessId: string;
-      poolId: string;
+      rwaAddress: string;
       holdToken: string;
     }>,
     commitInbox: () => Promise<void>,
@@ -231,45 +195,29 @@ export class LoyaltyService {
       transactionHash: event.transactionHash,
       chainId: String(event.chainId),
     });
-    const { feePaid, holdToken } = event.data;
+    const { emittedFrom, feePaid, rwaAddress, holdToken } = event.data;
     const minter = event.data.minter.toLowerCase();
-
-    const userReferral = await this.referralRepository.findByUserWallet(minter);
-    if (!userReferral) {
-      throw new AppError({
-        message: `Referral not found for wallet ${minter}`,
-        statusCode: 404,
-        code: 'NOT_FOUND',
-      });
-    }
+    const chainId = String(event.chainId);
 
     await mongoose.connection.transaction(async () => {
-      await this.feesRepository.addBuyCommission(
-        minter,
-        userReferral.userId,
-        String(event.chainId),
-        holdToken,
-        feePaid,
-      );
-
-      // Record commission history
-      await this.commissionHistoryRepository.create({
+      await this.protocolFeesRepository.create({
+        eventType: 'Pool_RwaMinted',
+        chainId,
         userWallet: minter,
-        userId: userReferral.userId,
-        chainId: String(event.chainId),
-        tokenAddress: holdToken,
-        amount: feePaid,
-        actionType: 'buy_commission',
+        feeToken: holdToken.toLowerCase(),
+        poolAddress: emittedFrom.toLowerCase(),
+        rwaAddress: rwaAddress.toLowerCase(),
+        amount: mongoose.Types.Decimal128.fromString(feePaid),
         transactionHash: event.transactionHash,
-        relatedUserWallet: undefined,
-        relatedUserId: undefined,
+        logIndex: event.logIndex,
+        blockNumber: event.blockNumber,
       });
 
-      // Process referral reward if user has referrer
+      await this.userFeesRepository.addProtocolFees(minter, chainId, holdToken.toLowerCase(), feePaid);
+
       await this.processReferralReward(
         minter,
-        userReferral.userId,
-        String(event.chainId),
+        chainId,
         holdToken,
         feePaid,
         event.transactionHash,
@@ -280,9 +228,6 @@ export class LoyaltyService {
     });
   }
 
-  /**
-   * Process Pool_RwaBurned event (sell commission)
-   */
   @TraceDecorator()
   @MetricsDecorator()
   @LogDecorator({
@@ -293,6 +238,7 @@ export class LoyaltyService {
   })
   async processRwaBurned(
     event: BlockchainEvent<{
+      emittedFrom: string;
       burner: string;
       rwaAmountBurned: string;
       holdAmountReceived: string;
@@ -302,8 +248,7 @@ export class LoyaltyService {
       percentBefore: string;
       userPercent: string;
       targetReached: boolean;
-      businessId: string;
-      poolId: string;
+      rwaAddress: string;
       holdToken: string;
     }>,
     commitInbox: () => Promise<void>,
@@ -313,50 +258,31 @@ export class LoyaltyService {
       transactionHash: event.transactionHash,
       chainId: String(event.chainId),
     });
-    const { holdFeePaid, bonusFeePaid, holdToken } = event.data;
+    const { emittedFrom, holdFeePaid, bonusFeePaid, rwaAddress, holdToken } = event.data;
     const burner = event.data.burner.toLowerCase();
+    const chainId = String(event.chainId);
 
-    const userReferral = await this.referralRepository.findByUserWallet(burner);
-    if (!userReferral) {
-      throw new AppError({
-        message: `Referral not found for wallet ${burner}`,
-        statusCode: 404,
-        code: 'NOT_FOUND',
-      });
-    }
-
-    // Total fee is hold fee + bonus fee using BigInt for precision
-    const holdFee = BigInt(holdFeePaid);
-    const bonusFee = BigInt(bonusFeePaid);
-    const totalFee = (holdFee + bonusFee).toString();
+    const totalFee = (BigInt(holdFeePaid) + BigInt(bonusFeePaid)).toString();
 
     await mongoose.connection.transaction(async () => {
-      await this.feesRepository.addSellCommission(
-        burner,
-        userReferral.userId,
-        String(event.chainId),
-        holdToken,
-        totalFee,
-      );
-
-      // Record commission history
-      await this.commissionHistoryRepository.create({
+      await this.protocolFeesRepository.create({
+        eventType: 'Pool_RwaBurned',
+        chainId,
         userWallet: burner,
-        userId: userReferral.userId,
-        chainId: String(event.chainId),
-        tokenAddress: holdToken,
-        amount: totalFee,
-        actionType: 'sell_commission',
+        feeToken: holdToken.toLowerCase(),
+        poolAddress: emittedFrom.toLowerCase(),
+        rwaAddress: rwaAddress.toLowerCase(),
+        amount: mongoose.Types.Decimal128.fromString(totalFee),
         transactionHash: event.transactionHash,
-        relatedUserWallet: undefined,
-        relatedUserId: undefined,
+        logIndex: event.logIndex,
+        blockNumber: event.blockNumber,
       });
 
-      // Process referral reward if user has referrer
+      await this.userFeesRepository.addProtocolFees(burner, chainId, holdToken.toLowerCase(), totalFee);
+
       await this.processReferralReward(
         burner,
-        userReferral.userId,
-        String(event.chainId),
+        chainId,
         holdToken,
         totalFee,
         event.transactionHash,
@@ -367,9 +293,6 @@ export class LoyaltyService {
     });
   }
 
-  /**
-   * Process ReferralTreasury_Withdrawn event
-   */
   @TraceDecorator()
   @MetricsDecorator()
   @LogDecorator({
@@ -392,9 +315,9 @@ export class LoyaltyService {
     });
     const { user, token, amount } = event.data;
     const referrerWallet = user.toLowerCase();
-    const referrerUser = await this.referralRepository.findByReferrerWallet(referrerWallet);
+    const referrerUser = await this.referralRepository.findByUserWallet(referrerWallet);
 
-    if (!referrerUser || !referrerUser.referrerId) {
+    if (!referrerUser) {
       throw new AppError({
         message: `Referrer not found for wallet ${referrerWallet}`,
         statusCode: 404,
@@ -402,24 +325,29 @@ export class LoyaltyService {
       });
     }
 
-    const { referrerId } = referrerUser;
-
     await mongoose.connection.transaction(async () => {
-      // Add withdrawn amount to referrer's withdraw record
-      await this.referrerWithdrawRepository.addWithdrawnAmount(
+      await this.referrerWithdrawalRepository.create({
         referrerWallet,
-        referrerId,
+        referrerId: referrerUser.userId,
+        chainId: String(event.chainId),
+        tokenAddress: token.toLowerCase(),
+        amount,
+        transactionHash: event.transactionHash,
+        logIndex: event.logIndex,
+        blockNumber: event.blockNumber,
+      });
+
+      await this.referrerBalanceRepository.addWithdrawnAmount(
+        referrerWallet,
+        referrerUser.userId,
         String(event.chainId),
-        token,
+        token.toLowerCase(),
         amount,
       );
       await commitInbox();
     });
   }
 
-  /**
-   * Register referral relationship
-   */
   @TraceDecorator()
   @MetricsDecorator()
   @LogDecorator({
@@ -434,7 +362,6 @@ export class LoyaltyService {
       userId: params.userId,
     });
 
-    // Check if user already has a referrer
     const existingReferral = await this.referralRepository.findByUserId(params.userId);
     if (existingReferral) {
       throw new AppError({
@@ -444,7 +371,6 @@ export class LoyaltyService {
       });
     }
 
-    // Validate that user is not trying to refer themselves
     if (params.referrerId && params.userId === params.referrerId) {
       throw new AppError({
         message: 'User cannot refer themselves',
@@ -460,21 +386,21 @@ export class LoyaltyService {
       });
     }
 
+    if (params.referrerId && params.referrerWallet) {
+      await this.referralRepository.createIfAbsent(params.referrerWallet.toLowerCase(), params.referrerId);
+    }
+
     const referral = await this.referralRepository.create({
-      userWallet: params.userWallet,
+      userWallet: params.userWallet.toLowerCase(),
       userId: params.userId,
-      referrerWallet: params.referrerWallet,
+      referrerWallet: params.referrerWallet?.toLowerCase(),
       referrerId: params.referrerId,
     });
     return this.mapReferral(referral);
   }
 
-  /**
-   * Process referral reward for a commission
-   */
   private async processReferralReward(
     userWallet: string,
-    userId: string,
     chainId: string,
     tokenAddress: string,
     commissionAmount: string,
@@ -482,26 +408,21 @@ export class LoyaltyService {
     logIndex: number,
     blockNumber: number,
   ) {
-    const referral = await this.referralRepository.findByUserId(userId);
+    const referral = await this.referralRepository.findByUserWallet(userWallet);
 
     if (!referral || !referral.referrerWallet || !referral.referrerId) {
       return;
     }
 
-    // Calculate referral reward using BigInt for precision
     const commission = BigInt(commissionAmount);
-    const rewardBasisPoints = BigInt(Math.floor(this.referralRewardPercentage * 10000));
-    const rewardAmount = ((commission * rewardBasisPoints) / BigInt(10000)).toString();
+    const rewardAmount = ((commission * BigInt(this.referralRewardBasisPoints)) / BigInt(10000)).toString();
 
-    // Claim history row doubles as the processed-event marker: the unique index
-    // (transactionHash + logIndex + chainId) rejects re-delivered events, so the
-    // reward is never credited twice.
     try {
-      await this.referrerClaimHistoryRepository.create({
+      await this.referrerRewardRepository.create({
         referrerWallet: referral.referrerWallet,
         referrerId: referral.referrerId,
         chainId,
-        tokenAddress,
+        tokenAddress: tokenAddress.toLowerCase(),
         referralWallet: userWallet,
         amount: rewardAmount,
         transactionHash,
@@ -515,56 +436,33 @@ export class LoyaltyService {
       throw error;
     }
 
-    await this.feesRepository.addReferralReward(
+    await this.referrerBalanceRepository.addRewardAmount(
       referral.referrerWallet,
       referral.referrerId,
       chainId,
-      tokenAddress,
+      tokenAddress.toLowerCase(),
       rewardAmount,
     );
-
-    // Record commission history for referral reward
-    await this.commissionHistoryRepository.create({
-      userWallet: referral.referrerWallet,
-      userId: referral.referrerId,
-      chainId: chainId,
-      tokenAddress: tokenAddress,
-      amount: rewardAmount,
-      actionType: 'referral_reward',
-      transactionHash: transactionHash,
-      relatedUserWallet: userWallet,
-      relatedUserId: userId,
-    });
   }
 
-  /**
-   * Transform fees entity to DTO
-   */
-  private mapFees(fees: IFeesEntity) {
+  private mapProtocolFees(fees: IProtocolFeesEntity) {
     return {
       id: fees._id.toString(),
-      userWallet: fees.userWallet,
-      userId: fees.userId,
+      eventType: fees.eventType,
       chainId: fees.chainId,
-      tokenAddress: fees.tokenAddress,
-      buyCommissionAmount: fees.buyCommissionAmount?.toString() || '0',
-      sellCommissionAmount: fees.sellCommissionAmount?.toString() || '0',
-      tokenCreationCommissionAmount: fees.tokenCreationCommissionAmount?.toString() || '0',
-      poolCreationCommissionAmount: fees.poolCreationCommissionAmount?.toString() || '0',
-      referralRewardAmount: fees.referralRewardAmount?.toString() || '0',
-      buyCommissionCount: fees.buyCommissionCount || 0,
-      sellCommissionCount: fees.sellCommissionCount || 0,
-      tokenCreationCommissionCount: fees.tokenCreationCommissionCount || 0,
-      poolCreationCommissionCount: fees.poolCreationCommissionCount || 0,
-      referralRewardCount: fees.referralRewardCount || 0,
+      userWallet: fees.userWallet,
+      feeToken: fees.feeToken,
+      poolAddress: fees.poolAddress ?? undefined,
+      rwaAddress: fees.rwaAddress,
+      amount: fees.amount?.toString() || '0',
+      transactionHash: fees.transactionHash,
+      logIndex: fees.logIndex,
+      blockNumber: fees.blockNumber,
       createdAt: fees.createdAt,
       updatedAt: fees.updatedAt,
     };
   }
 
-  /**
-   * Transform referral entity to DTO
-   */
   private mapReferral(referral: IReferralEntity) {
     return {
       id: referral._id.toString(),
@@ -577,20 +475,16 @@ export class LoyaltyService {
     };
   }
 
-  /**
-   * Gets fees list with filters, pagination and sorting
-   */
   @TraceDecorator()
   @MetricsDecorator()
   @LogDecorator({
     args: (a) => ({
       userWallet: a[0].userWallet,
-      userId: a[0].userId,
       limit: a[0].limit,
       offset: a[0].offset,
     }),
   })
-  async getFees(params: {
+  async getProtocolFees(params: {
     filter?: Record<string, any>;
     sort?: { [key: string]: SortOrder };
     limit?: number;
@@ -598,14 +492,16 @@ export class LoyaltyService {
   }) {
     setSpanAttributes({});
 
-    const fees = await this.feesRepository.findAll(params.filter, params.sort, params.limit, params.offset);
+    const fees = await this.protocolFeesRepository.findAll(
+      params.filter,
+      params.sort,
+      params.limit,
+      params.offset,
+    );
 
-    return fees.map((fee) => this.mapFees(fee));
+    return fees.map((fee) => this.mapProtocolFees(fee));
   }
 
-  /**
-   * Gets referrals list with filters, pagination and sorting
-   */
   @TraceDecorator()
   @MetricsDecorator()
   @LogDecorator({
@@ -624,14 +520,16 @@ export class LoyaltyService {
   }) {
     setSpanAttributes({});
 
-    const referrals = await this.referralRepository.findAll(params.filter, params.sort, params.limit, params.offset);
+    const referrals = await this.referralRepository.findAll(
+      params.filter,
+      params.sort,
+      params.limit,
+      params.offset,
+    );
 
     return referrals.map((referral) => this.mapReferral(referral));
   }
 
-  /**
-   * Request signatures for claiming referral rewards
-   */
   @TraceDecorator()
   @MetricsDecorator()
   @LogDecorator({
@@ -665,16 +563,17 @@ export class LoyaltyService {
     }
 
     const now = Math.floor(Date.now() / 1000);
+    const referrerWallet = params.referrerWallet.toLowerCase();
+    const tokenAddress = params.tokenAddress.toLowerCase();
 
-    // Get current fees for this referrer and token
-    const fees = await this.feesRepository.findAll({
-      userWallet: params.referrerWallet,
-      userId: params.referrerId,
-      chainId: params.chainId,
-      tokenAddress: params.tokenAddress,
-    });
+    const balance = await this.referrerBalanceRepository.findByReferrerAndToken(
+      referrerWallet,
+      params.referrerId,
+      params.chainId,
+      tokenAddress,
+    );
 
-    if (!fees.length) {
+    if (!balance) {
       throw new AppError({
         message: 'No referral rewards found for this token',
         statusCode: 403,
@@ -682,20 +581,9 @@ export class LoyaltyService {
       });
     }
 
-    const totalReferralReward = fees[0].referralRewardAmount?.toString() || '0';
-
-    // Get current withdraw record
-    const withdrawRecord = await this.referrerWithdrawRepository.findByReferrerAndToken(
-      params.referrerWallet,
-      params.referrerId,
-      params.chainId,
-      params.tokenAddress,
-    );
-
-    const totalWithdrawn = withdrawRecord?.totalWithdrawnAmount?.toString() || '0';
-
-    // Calculate available amount
-    const availableAmount = (BigInt(totalReferralReward) - BigInt(totalWithdrawn)).toString();
+    const totalReward = balance.totalRewardAmount?.toString() || '0';
+    const totalWithdrawn = balance.totalWithdrawnAmount?.toString() || '0';
+    const availableAmount = (BigInt(totalReward) - BigInt(totalWithdrawn)).toString();
 
     if (BigInt(availableAmount) <= 0) {
       throw new AppError({
@@ -705,7 +593,6 @@ export class LoyaltyService {
       });
     }
 
-    // Check if requested amount exceeds available
     if (BigInt(params.amount) > BigInt(availableAmount)) {
       throw new AppError({
         message: `Requested amount exceeds available rewards. Available: ${availableAmount}`,
@@ -714,66 +601,88 @@ export class LoyaltyService {
       });
     }
 
-    // Check cooldown period
-    if (withdrawRecord?.taskCooldown && now < withdrawRecord.taskCooldown) {
-      const remainingCooldown = withdrawRecord.taskCooldown - now;
+    const expired = now + 60 * 10;
+    const cooldown = now + 60 * 60 * 24 * 30;
+
+    const acquired = await this.referrerBalanceRepository.acquireWithdrawTask(
+      referrerWallet,
+      params.referrerId,
+      params.chainId,
+      tokenAddress,
+      now,
+      cooldown,
+    );
+
+    if (!acquired) {
       throw new AppError({
-        message: `Cooldown period active. Try again in ${remainingCooldown} seconds`,
+        message: 'Cooldown period active',
         statusCode: 403,
         code: 'NOT_ALLOWED',
       });
     }
-
-    const expired = now + 60 * 10; // 10 minutes
-    const cooldown = now + 60 * 60 * 24 * 30; // 1 month
 
     const network = this.getNetworkConfig(params.chainId);
 
     const messageHash = this.generateWithdrawMessageHash(
       params.chainId,
       network.referralTreasuryAddress,
-      params.referrerWallet,
-      params.tokenAddress,
+      referrerWallet,
+      tokenAddress,
       params.amount,
+      expired,
     );
 
-    const taskResponse = await this.signersManagerClient.createSignatureTask.post({
-      ownerId: params.referrerId,
-      ownerType: 'user',
-      hash: messageHash,
-      expired,
-      requiredSignatures: 3,
-    });
+    let taskResponse: Awaited<ReturnType<typeof this.signersManagerClient.createSignatureTask.post>>;
 
-    if (taskResponse.error) throw taskResponse.error;
+    try {
+      taskResponse = await this.signersManagerClient.createSignatureTask.post({
+        ownerId: params.referrerId,
+        ownerType: 'user',
+        hash: messageHash,
+        expired,
+        requiredSignatures: 3,
+      });
+    } catch (error) {
+      await this.referrerBalanceRepository.releaseWithdrawTask(
+        referrerWallet,
+        params.referrerId,
+        params.chainId,
+        tokenAddress,
+      );
+      throw error;
+    }
 
-    // Update withdraw record with new task info
-    const withdraws = await this.referrerWithdrawRepository.createOrUpdate({
-      referrerWallet: params.referrerWallet,
-      referrerId: params.referrerId,
-      chainId: params.chainId,
-      tokenAddress: params.tokenAddress,
-      totalWithdrawnAmount: withdrawRecord?.totalWithdrawnAmount || mongoose.Types.Decimal128.fromString('0'),
-      taskId: taskResponse.data.id,
-      taskExpiredAt: expired,
-      taskCooldown: cooldown,
-    });
+    if (taskResponse.error) {
+      await this.referrerBalanceRepository.releaseWithdrawTask(
+        referrerWallet,
+        params.referrerId,
+        params.chainId,
+        tokenAddress,
+      );
+      throw taskResponse.error;
+    }
 
-    return this.mapReferrerWithdraw(withdraws);
+    const balanceRecord = await this.referrerBalanceRepository.setWithdrawTask(
+      referrerWallet,
+      params.referrerId,
+      params.chainId,
+      tokenAddress,
+      { taskId: taskResponse.data.id, taskAmount: params.amount, taskExpiredAt: expired, taskCooldown: cooldown },
+    );
+
+    return this.mapReferrerBalance(balanceRecord);
   }
 
-  /**
-   * Generate message hash for claim operation
-   */
   private generateWithdrawMessageHash(
     chainId: string,
     referralTreasuryAddress: string,
     referrerWallet: string,
     tokenAddress: string,
     amount: string,
+    expired: number,
   ): string {
     const innerHash = ethers.solidityPackedKeccak256(
-      ['uint256', 'address', 'address', 'string', 'address', 'uint256'],
+      ['uint256', 'address', 'address', 'string', 'address', 'uint256', 'uint256'],
       [
         BigInt(chainId),
         ethers.getAddress(referralTreasuryAddress),
@@ -781,15 +690,40 @@ export class LoyaltyService {
         'withdraw',
         ethers.getAddress(tokenAddress),
         BigInt(amount),
+        BigInt(expired),
       ],
     );
 
     return innerHash;
   }
 
-  /**
-   * Gets referrer withdraws list with filters, pagination and sorting
-   */
+  @TraceDecorator()
+  @MetricsDecorator()
+  @LogDecorator({
+    args: (a) => ({
+      referrerWallet: a[0].referrerWallet,
+      limit: a[0].limit,
+      offset: a[0].offset,
+    }),
+  })
+  async getReferrerBalances(params: {
+    filter?: Record<string, any>;
+    sort?: { [key: string]: SortOrder };
+    limit?: number;
+    offset?: number;
+  }) {
+    setSpanAttributes({});
+
+    const balances = await this.referrerBalanceRepository.findAll(
+      params.filter,
+      params.sort,
+      params.limit,
+      params.offset,
+    );
+
+    return balances.map((balance) => this.mapReferrerBalance(balance));
+  }
+
   @TraceDecorator()
   @MetricsDecorator()
   @LogDecorator({
@@ -800,7 +734,7 @@ export class LoyaltyService {
       offset: a[0].offset,
     }),
   })
-  async getReferrerWithdraws(params: {
+  async getReferrerRewards(params: {
     filter?: Record<string, any>;
     sort?: { [key: string]: SortOrder };
     limit?: number;
@@ -808,30 +742,24 @@ export class LoyaltyService {
   }) {
     setSpanAttributes({});
 
-    const withdraws = await this.referrerWithdrawRepository.findAll(
+    const rewards = await this.referrerRewardRepository.findAll(
       params.filter,
       params.sort,
       params.limit,
       params.offset,
     );
 
-    return withdraws.map((withdraw) => this.mapReferrerWithdraw(withdraw));
+    return rewards.map((reward) => this.mapReferrerReward(reward));
   }
 
-  /**
-   * Gets referrer claim history list with filters, pagination and sorting
-   */
   @TraceDecorator()
   @MetricsDecorator()
   @LogDecorator({
     args: (a) => ({
       userWallet: a[0].userWallet,
-      userId: a[0].userId,
-      limit: a[0].limit,
-      offset: a[0].offset,
     }),
   })
-  async getReferrerClaimHistory(params: {
+  async getReferrerWithdrawals(params: {
     filter?: Record<string, any>;
     sort?: { [key: string]: SortOrder };
     limit?: number;
@@ -839,103 +767,111 @@ export class LoyaltyService {
   }) {
     setSpanAttributes({});
 
-    const claims = await this.referrerClaimHistoryRepository.findAll(
+    const withdrawals = await this.referrerWithdrawalRepository.findAll(
       params.filter,
       params.sort,
       params.limit,
       params.offset,
     );
 
-    return claims.map((claim) => this.mapReferrerClaimHistory(claim));
+    return withdrawals.map((withdrawal) => this.mapReferrerWithdrawal(withdrawal));
   }
 
-  /**
-   * Transform referrer withdraw entity to DTO
-   */
-  private mapReferrerWithdraw(withdraw: IReferrerWithdrawEntity) {
-    return {
-      id: withdraw._id.toString(),
-      referrerWallet: withdraw.referrerWallet,
-      referrerId: withdraw.referrerId,
-      chainId: withdraw.chainId,
-      tokenAddress: withdraw.tokenAddress,
-      totalWithdrawnAmount: withdraw.totalWithdrawnAmount?.toString() || '0',
-      taskId: withdraw.taskId ?? undefined,
-      taskExpiredAt: withdraw.taskExpiredAt ?? undefined,
-      taskCooldown: withdraw.taskCooldown ?? undefined,
-      createdAt: withdraw.createdAt,
-      updatedAt: withdraw.updatedAt,
-    };
-  }
-
-  /**
-   * Transform referrer claim history entity to DTO
-   */
-  private mapReferrerClaimHistory(claim: IReferrerClaimHistoryEntity) {
-    return {
-      id: claim._id.toString(),
-      referrerWallet: claim.referrerWallet,
-      referrerId: claim.referrerId,
-      referralWallet: claim.referralWallet,
-      chainId: claim.chainId,
-      tokenAddress: claim.tokenAddress,
-      amount: claim.amount?.toString() || '0',
-      transactionHash: claim.transactionHash,
-      logIndex: claim.logIndex,
-      blockNumber: claim.blockNumber,
-      createdAt: claim.createdAt,
-      updatedAt: claim.updatedAt,
-    };
-  }
-
-  /**
-   * Transform commission history entity to DTO
-   */
-  private mapCommissionHistory(history: ICommissionHistoryEntity) {
-    return {
-      id: history._id.toString(),
-      userWallet: history.userWallet,
-      userId: history.userId,
-      chainId: history.chainId,
-      tokenAddress: history.tokenAddress,
-      amount: history.amount?.toString() || '0',
-      actionType: history.actionType,
-      transactionHash: history.transactionHash,
-      relatedUserWallet: history.relatedUserWallet ?? undefined,
-      relatedUserId: history.relatedUserId ?? undefined,
-      createdAt: history.createdAt,
-      updatedAt: history.updatedAt,
-    };
-  }
-
-  /**
-   * Gets commission history list with filters, pagination and sorting
-   */
   @TraceDecorator()
   @MetricsDecorator()
   @LogDecorator({
     args: (a) => ({
       userWallet: a[0].userWallet,
-      userId: a[0].userId,
-      limit: a[0].limit,
-      offset: a[0].offset,
     }),
   })
-  async getCommissionHistory(params: {
-    filter?: Record<string, any>;
-    sort?: { [key: string]: SortOrder };
-    limit?: number;
-    offset?: number;
-  }) {
-    setSpanAttributes({});
+  async getUserFees(params: { userWallet: string; chainId: string; feesTokenAddress: string }) {
+    const userWallet = params.userWallet.toLowerCase();
+    const feesTokenAddress = params.feesTokenAddress.toLowerCase();
+    setSpanAttributes({ wallet: userWallet, chainId: params.chainId });
 
-    const history = await this.commissionHistoryRepository.findAll(
-      params.filter,
-      params.sort,
-      params.limit,
-      params.offset,
-    );
+    const fees = await this.userFeesRepository.findByWalletAndToken(userWallet, params.chainId, feesTokenAddress);
+    const totalProtocolFees = fees?.totalProtocolFees?.toString() || '0';
 
-    return history.map((item) => this.mapCommissionHistory(item));
+    return this.mapUserFees(userWallet, params.chainId, feesTokenAddress, totalProtocolFees);
+  }
+
+  private mapUserFees(userWallet: string, chainId: string, feesTokenAddress: string, totalProtocolFees: string) {
+    const total = BigInt(totalProtocolFees);
+    const tokenDecimals = this.feeTokenDecimals[chainId]?.[feesTokenAddress];
+
+    if (tokenDecimals === undefined) {
+      throw new AppError({
+        message: `Fee token ${feesTokenAddress} is not configured for chain ID ${chainId}`,
+        statusCode: 400,
+        code: 'UNSUPPORTED_FEE_TOKEN',
+      });
+    }
+
+    const decimals = BigInt(tokenDecimals);
+
+    let createRWAFee = '1000';
+    let createPoolFeeRatio = '1000';
+
+    if (total >= 100n * 10n ** decimals) {
+      createRWAFee = '550';
+      createPoolFeeRatio = '550';
+    }
+    if (total >= 1000n * 10n ** decimals) {
+      createRWAFee = '100';
+      createPoolFeeRatio = '100';
+    }
+
+    return { userWallet, chainId, feesTokenAddress, totalProtocolFees, createRWAFee, createPoolFeeRatio };
+  }
+
+  private mapReferrerBalance(balance: IReferrerBalanceEntity) {
+    return {
+      id: balance._id.toString(),
+      referrerWallet: balance.referrerWallet,
+      referrerId: balance.referrerId,
+      chainId: balance.chainId,
+      tokenAddress: balance.tokenAddress,
+      totalRewardAmount: balance.totalRewardAmount?.toString() || '0',
+      totalWithdrawnAmount: balance.totalWithdrawnAmount?.toString() || '0',
+      taskId: balance.taskId ?? undefined,
+      taskAmount: balance.taskAmount ?? undefined,
+      taskExpiredAt: balance.taskExpiredAt ?? undefined,
+      taskCooldown: balance.taskCooldown ?? undefined,
+      createdAt: balance.createdAt,
+      updatedAt: balance.updatedAt,
+    };
+  }
+
+  private mapReferrerReward(reward: IReferrerRewardEntity) {
+    return {
+      id: reward._id.toString(),
+      referrerWallet: reward.referrerWallet,
+      referrerId: reward.referrerId,
+      referralWallet: reward.referralWallet,
+      chainId: reward.chainId,
+      tokenAddress: reward.tokenAddress,
+      amount: reward.amount?.toString() || '0',
+      transactionHash: reward.transactionHash,
+      logIndex: reward.logIndex,
+      blockNumber: reward.blockNumber,
+      createdAt: reward.createdAt,
+      updatedAt: reward.updatedAt,
+    };
+  }
+
+  private mapReferrerWithdrawal(withdrawal: IReferrerWithdrawalEntity) {
+    return {
+      id: withdrawal._id.toString(),
+      referrerWallet: withdrawal.referrerWallet,
+      referrerId: withdrawal.referrerId,
+      chainId: withdrawal.chainId,
+      tokenAddress: withdrawal.tokenAddress,
+      amount: withdrawal.amount?.toString() || '0',
+      transactionHash: withdrawal.transactionHash,
+      logIndex: withdrawal.logIndex,
+      blockNumber: withdrawal.blockNumber,
+      createdAt: withdrawal.createdAt,
+      updatedAt: withdrawal.updatedAt,
+    };
   }
 }

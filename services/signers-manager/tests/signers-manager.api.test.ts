@@ -11,7 +11,6 @@
 import { afterEach, beforeEach, describe, expect, mock, test } from 'bun:test';
 import { Elysia } from 'elysia';
 import mongoose from 'mongoose';
-import { ethers } from 'ethers';
 import { AppError } from '@shared/errors/app-errors';
 import { ErrorHandlerPlugin } from '@shared/errors/error-handler.plugin';
 import { createServicesPlugin } from '../src/plugins/services.plugin';
@@ -39,10 +38,6 @@ const TASK = {
   requiredSignatures: 2,
   expired: EXPIRED_FUTURE,
 };
-
-function finalHash(innerHash: string, expired: number): string {
-  return ethers.keccak256(ethers.concat([innerHash, ethers.zeroPadValue(ethers.toBeHex(expired), 32)]));
-}
 
 function buildApp(signatures: FakeSignatureRepository, tasks: FakeSignatureTaskRepository) {
   const outboxRows: unknown[] = [];
@@ -116,7 +111,7 @@ describe('signers-manager HTTP layer (component, fake repositories and outbox)',
     (mongoose.connection as unknown as { transaction: unknown }).transaction = originalTransaction;
   });
 
-  test('createSignatureTask → getSignatureTask round-trip over the derived final hash', async () => {
+  test('createSignatureTask → getSignatureTask round-trip over the caller hash', async () => {
     const created = await post(app, '/createSignatureTask', TASK);
 
     expect(created.status).toBe(200);
@@ -127,7 +122,7 @@ describe('signers-manager HTTP layer (component, fake repositories and outbox)',
       expired: TASK.expired,
       completed: false,
     });
-    expect(created.body.hash).toBe(finalHash(INNER_HASH, EXPIRED_FUTURE));
+    expect(created.body.hash).toBe(INNER_HASH);
     expect(typeof created.body.id).toBe('string');
     expect(created.body.id).toHaveLength(24);
     expect(created.body).not.toHaveProperty('_id');
@@ -136,7 +131,7 @@ describe('signers-manager HTTP layer (component, fake repositories and outbox)',
       {
         exchange: 'sign.exchange',
         routingKey: 'task',
-        payload: { hash: finalHash(INNER_HASH, EXPIRED_FUTURE), taskId: created.body.id, expired: EXPIRED_FUTURE },
+        payload: { hash: INNER_HASH, taskId: created.body.id, expired: EXPIRED_FUTURE },
         messageId: created.body.id,
       },
     ]);
@@ -191,13 +186,17 @@ describe('signers-manager HTTP layer (component, fake repositories and outbox)',
     expect(fetched.body.signatures).toEqual([{ signer: SIGNER_1, signature: SIGNATURE_1 }]);
   });
 
-  test('createSignatureTask: the same inner hash with a fresh expiry is a separate task', async () => {
+  test('createSignatureTask: a second task with a different preimage is a separate task', async () => {
     const first = await post(app, '/createSignatureTask', TASK);
-    const second = await post(app, '/createSignatureTask', { ...TASK, expired: EXPIRED_LATER });
+    const second = await post(app, '/createSignatureTask', {
+      ...TASK,
+      hash: `0x${'22'.repeat(32)}`,
+      expired: EXPIRED_LATER,
+    });
 
     expect(second.status).toBe(200);
     expect(second.body.id).not.toBe(first.body.id);
     expect(second.body.hash).not.toBe(first.body.hash);
-    expect(second.body.hash).toBe(finalHash(INNER_HASH, EXPIRED_LATER));
+    expect(second.body.hash).toBe(`0x${'22'.repeat(32)}`);
   });
 });

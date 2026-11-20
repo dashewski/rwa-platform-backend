@@ -6,8 +6,7 @@ import type { App as QuestionsApp } from '@services/questions/src';
 import type { App as PortfolioApp } from '@services/portfolio/src';
 import type { App as ReactionsApp } from '@services/reactions/src';
 
-// Using any as type param to break circular type dependency:
-// ai-evaluator imports App from rwa -> rwa imports App from ai-evaluator
+
 export const createRwaClient = (url: string) => createEdenTreatyClient<RwaApp>(url);
 export const createDocumentsClient = (url: string) => createEdenTreatyClient<DocumentsApp>(url);
 export const createGalleryClient = (url: string) => createEdenTreatyClient<GalleryApp>(url);

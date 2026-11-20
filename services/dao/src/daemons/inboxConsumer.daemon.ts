@@ -15,6 +15,18 @@ export class InboxConsumerDaemon extends BaseInboxConsumerDaemon {
             prefetch: 1,
             isSync: true,
             handlers: {
+              PlatformToken_Transfer: async (event, commitInbox) => {
+                await daoService.processPlatformTokenTransfer(event, commitInbox);
+              },
+              DaoStaking_TokensStaked: async (event, commitInbox) => {
+                await daoService.processTokensStaked(event, commitInbox);
+              },
+              DaoStaking_TokensUnstaked: async (event, commitInbox) => {
+                await daoService.processTokensUnstaked(event, commitInbox);
+              },
+              DaoStaking_TokensLocked: async (event, commitInbox) => {
+                await daoService.processTokensLocked(event, commitInbox);
+              },
               Governance_ProposalCreated: async (event, commitInbox) => {
                 await daoService.processProposalCreated(event, commitInbox);
               },
@@ -27,15 +39,6 @@ export class InboxConsumerDaemon extends BaseInboxConsumerDaemon {
               Governance_VoteCast: async (event, commitInbox) => {
                 await daoService.processVoteCast(event, commitInbox);
               },
-              DaoStaking_TokensStaked: async (event, commitInbox) => {
-                await daoService.processTokensStaked(event, commitInbox);
-              },
-              DaoStaking_TokensUnstaked: async (event, commitInbox) => {
-                await daoService.processTokensUnstaked(event, commitInbox);
-              },
-              DaoStaking_TokensLocked: async (event, commitInbox) => {
-                await daoService.processTokensLocked(event, commitInbox);
-              },
               Timelock_TransactionQueued: async (event, commitInbox) => {
                 await daoService.processTransactionQueued(event, commitInbox);
               },
@@ -47,6 +50,15 @@ export class InboxConsumerDaemon extends BaseInboxConsumerDaemon {
               },
               Treasury_Withdrawal: async (event, commitInbox) => {
                 await daoService.processTreasuryWithdrawal(event, commitInbox);
+              },
+              Treasury_RoundOpened: async (event, commitInbox) => {
+                await daoService.processRoundOpened(event, commitInbox);
+              },
+              Treasury_RoundClaimed: async (event, commitInbox) => {
+                await daoService.processRoundClaimed(event, commitInbox);
+              },
+              Treasury_RoundStopped: async (event, commitInbox) => {
+                await daoService.processRoundStopped(event, commitInbox);
               },
             },
           },

@@ -4,11 +4,10 @@
  * The daemon extends the shared BaseInboxConsumerDaemon: it declares the
  * `blockchain.97.events.dao` queue, the prefetch and the routing table that maps
  * every DAO event name onto a DaoService method. The RabbitMQ client and the
- * consumer service are fakes, DaoService is a fake: these tests need no
- * database, no broker and no network. What is pinned down: which queue the
- * daemon subscribes to, that every event name reaches exactly its own service
- * method with the decoded payload, and that failures / malformed payloads are
- * not swallowed by the daemon.
+ * consumer service are fakes, DaoService is a fake: ни базы, ни брокера, ни сети.
+ * What is pinned down: which queue the daemon subscribes to, that every event
+ * name reaches exactly its own service method with the decoded payload, and that
+ * failures / malformed payloads are not swallowed by the daemon.
  */
 import { beforeEach, describe, expect, mock, test } from 'bun:test';
 import type { ConsumeMessage } from 'amqplib';
@@ -21,17 +20,21 @@ import { createFakeDaoService, type FakeDaoService } from './fakes/dao.service.f
 const QUEUE = 'blockchain.97.events.dao';
 
 const ROUTING: Array<[string, keyof FakeDaoService]> = [
+  ['PlatformToken_Transfer', 'processPlatformTokenTransfer'],
+  ['DaoStaking_TokensStaked', 'processTokensStaked'],
+  ['DaoStaking_TokensUnstaked', 'processTokensUnstaked'],
+  ['DaoStaking_TokensLocked', 'processTokensLocked'],
   ['Governance_ProposalCreated', 'processProposalCreated'],
   ['Governance_ProposalExecuted', 'processProposalExecuted'],
   ['Governance_ProposalCancelled', 'processProposalCancelled'],
   ['Governance_VoteCast', 'processVoteCast'],
-  ['DaoStaking_TokensStaked', 'processTokensStaked'],
-  ['DaoStaking_TokensUnstaked', 'processTokensUnstaked'],
-  ['DaoStaking_TokensLocked', 'processTokensLocked'],
   ['Timelock_TransactionQueued', 'processTransactionQueued'],
   ['Timelock_TransactionExecuted', 'processTransactionExecuted'],
   ['Timelock_TransactionCancelled', 'processTransactionCancelled'],
   ['Treasury_Withdrawal', 'processTreasuryWithdrawal'],
+  ['Treasury_RoundOpened', 'processRoundOpened'],
+  ['Treasury_RoundClaimed', 'processRoundClaimed'],
+  ['Treasury_RoundStopped', 'processRoundStopped'],
 ];
 
 function makeEvent(name: string) {
@@ -54,7 +57,7 @@ function makeMessage(
 ): ConsumeMessage {
   return {
     content: Buffer.from(options.raw ?? JSON.stringify(body)),
-    fields: { routingKey, redelivered: false, deliveryTag: 1, exchange: 'blockchain.events', consumerTag: 'ctag' },
+    fields: { routingKey, redelivered: false, deliveryTag: 1, exchange: 'blockchain.97.events', consumerTag: 'ctag' },
     properties: { messageId: options.messageId ?? '31337:0xtx1:0' },
   } as unknown as ConsumeMessage;
 }
@@ -81,8 +84,7 @@ function createFakeRabbitClient() {
     }),
 
     getQueueDeferAfterAttempts: mock(() => state.deferAfterAttempts),
-    getBlockchainEventsQueues: mock(() => ['blockchain.97.events.dao']),
-
+    getBlockchainEventsQueues: mock(() => [QUEUE]),
     getQueueParkAfterCycles: mock(() => state.parkAfterCycles),
 
     consume: mock(
@@ -174,7 +176,7 @@ describe('dao InboxConsumerDaemon (unit, fakes for client / consumer service / D
       expect(daoService[method]).toHaveBeenCalledWith(event, expect.any(Function));
     }
 
-    // The routing table covers the full DAO surface: 11 events, 11 service calls.
+    // The routing table covers the full DAO surface: 15 events, 15 service calls.
     expect(Object.keys(daoService)).toHaveLength(ROUTING.length);
     const totalCalls = Object.values(daoService).reduce((sum, method) => sum + method.mock.calls.length, 0);
     expect(totalCalls).toBe(ROUTING.length);

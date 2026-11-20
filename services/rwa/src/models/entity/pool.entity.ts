@@ -16,6 +16,10 @@ const poolSchemaDefinition = {
     type: String,
     trim: true,
   },
+  deployerWallet: {
+    type: String,
+    trim: true,
+  },
   chainId: {
     type: String,
     required: true,
@@ -257,6 +261,10 @@ const poolSchemaDefinition = {
   },
   approvalSignaturesTaskExpired: {
     type: Number,
+  },
+  createPoolFeeRatio: {
+    type: String,
+    trim: true,
   },
 
   // Evaluation

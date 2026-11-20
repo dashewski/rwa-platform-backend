@@ -3,22 +3,18 @@ import { t } from 'elysia';
 /*
  * Entity schemas
  */
-export const feesSchema = t.Object({
+export const protocolFeesSchema = t.Object({
   id: t.String(),
-  userWallet: t.String(),
-  userId: t.String(),
+  eventType: t.String(),
   chainId: t.String(),
-  tokenAddress: t.String(),
-  buyCommissionAmount: t.String(),
-  sellCommissionAmount: t.String(),
-  tokenCreationCommissionAmount: t.String(),
-  poolCreationCommissionAmount: t.String(),
-  referralRewardAmount: t.String(),
-  buyCommissionCount: t.Number(),
-  sellCommissionCount: t.Number(),
-  tokenCreationCommissionCount: t.Number(),
-  poolCreationCommissionCount: t.Number(),
-  referralRewardCount: t.Number(),
+  userWallet: t.String(),
+  feeToken: t.String(),
+  poolAddress: t.Optional(t.String()),
+  rwaAddress: t.String(),
+  amount: t.String(),
+  transactionHash: t.String(),
+  logIndex: t.Number(),
+  blockNumber: t.Number(),
   createdAt: t.Number(),
   updatedAt: t.Number(),
 });
@@ -33,21 +29,23 @@ export const referralSchema = t.Object({
   updatedAt: t.Number(),
 });
 
-export const referrerWithdrawSchema = t.Object({
+export const referrerBalanceSchema = t.Object({
   id: t.String(),
   referrerWallet: t.String(),
   referrerId: t.String(),
   chainId: t.String(),
   tokenAddress: t.String(),
+  totalRewardAmount: t.String(),
   totalWithdrawnAmount: t.String(),
   taskId: t.Optional(t.String()),
+  taskAmount: t.Optional(t.String()),
   taskExpiredAt: t.Optional(t.Number()),
   taskCooldown: t.Optional(t.Number()),
   createdAt: t.Number(),
   updatedAt: t.Number(),
 });
 
-export const referrerClaimHistorySchema = t.Object({
+export const referrerRewardSchema = t.Object({
   id: t.String(),
   referrerWallet: t.String(),
   referrerId: t.String(),
@@ -62,31 +60,30 @@ export const referrerClaimHistorySchema = t.Object({
   updatedAt: t.Number(),
 });
 
-export const commissionHistorySchema = t.Object({
+export const referrerWithdrawalSchema = t.Object({
   id: t.String(),
-  userWallet: t.String(),
-  userId: t.String(),
+  referrerWallet: t.String(),
+  referrerId: t.String(),
   chainId: t.String(),
   tokenAddress: t.String(),
   amount: t.String(),
-  actionType: t.String(),
   transactionHash: t.String(),
-  relatedUserWallet: t.Optional(t.String()),
-  relatedUserId: t.Optional(t.String()),
+  logIndex: t.Number(),
+  blockNumber: t.Number(),
   createdAt: t.Number(),
   updatedAt: t.Number(),
 });
 
 /*
- * Get fees
+ * Get protocol fees
  */
-export const getFeesRequest = t.Object({
+export const getProtocolFeesRequest = t.Object({
   filter: t.Optional(t.Record(t.String(), t.Any())),
   sort: t.Optional(t.Record(t.String(), t.Union([t.Literal('asc'), t.Literal('desc')]))),
   limit: t.Optional(t.Number()),
   offset: t.Optional(t.Number()),
 });
-export const getFeesResponse = t.Array(feesSchema);
+export const getProtocolFeesResponse = t.Array(protocolFeesSchema);
 
 /*
  * Get referrals
@@ -111,26 +108,37 @@ export const registerReferralRequest = t.Object({
 export const registerReferralResponse = referralSchema;
 
 /*
- * Get referrer withdraws
+ * Get referrer balances
  */
-export const getReferrerWithdrawsRequest = t.Object({
+export const getReferrerBalancesRequest = t.Object({
   filter: t.Optional(t.Record(t.String(), t.Any())),
   sort: t.Optional(t.Record(t.String(), t.Union([t.Literal('asc'), t.Literal('desc')]))),
   limit: t.Optional(t.Number()),
   offset: t.Optional(t.Number()),
 });
-export const getReferrerWithdrawsResponse = t.Array(referrerWithdrawSchema);
+export const getReferrerBalancesResponse = t.Array(referrerBalanceSchema);
 
 /*
- * Get referrer claim history
+ * Get referrer rewards
  */
-export const getReferrerClaimHistoryRequest = t.Object({
+export const getReferrerRewardsRequest = t.Object({
   filter: t.Optional(t.Record(t.String(), t.Any())),
   sort: t.Optional(t.Record(t.String(), t.Union([t.Literal('asc'), t.Literal('desc')]))),
   limit: t.Optional(t.Number()),
   offset: t.Optional(t.Number()),
 });
-export const getReferrerClaimHistoryResponse = t.Array(referrerClaimHistorySchema);
+export const getReferrerRewardsResponse = t.Array(referrerRewardSchema);
+
+/*
+ * Get referrer withdrawals
+ */
+export const getReferrerWithdrawalsRequest = t.Object({
+  filter: t.Optional(t.Record(t.String(), t.Any())),
+  sort: t.Optional(t.Record(t.String(), t.Union([t.Literal('asc'), t.Literal('desc')]))),
+  limit: t.Optional(t.Number()),
+  offset: t.Optional(t.Number()),
+});
+export const getReferrerWithdrawalsResponse = t.Array(referrerWithdrawalSchema);
 
 /*
  * Request claim signatures
@@ -140,17 +148,23 @@ export const createReferrerWithdrawTaskRequest = t.Object({
   referrerId: t.String(),
   chainId: t.String(),
   tokenAddress: t.String(),
-  amount: t.String(),
+  amount: t.String({ pattern: '^[1-9][0-9]*$' }),
 });
-export const createReferrerWithdrawTaskResponse = referrerWithdrawSchema;
+export const createReferrerWithdrawTaskResponse = referrerBalanceSchema;
 
 /*
- * Get commission history
+ * Get user fees
  */
-export const getCommissionHistoryRequest = t.Object({
-  filter: t.Optional(t.Record(t.String(), t.Any())),
-  sort: t.Optional(t.Record(t.String(), t.Union([t.Literal('asc'), t.Literal('desc')]))),
-  limit: t.Optional(t.Number()),
-  offset: t.Optional(t.Number()),
+export const getUserFeesRequest = t.Object({
+  userWallet: t.String({ pattern: '^0x[a-f0-9]{40}$' }),
+  chainId: t.String(),
+  feesTokenAddress: t.String({ pattern: '^0x[a-f0-9]{40}$' }),
 });
-export const getCommissionHistoryResponse = t.Array(commissionHistorySchema);
+export const getUserFeesResponse = t.Object({
+  userWallet: t.String(),
+  chainId: t.String(),
+  feesTokenAddress: t.String(),
+  totalProtocolFees: t.String(),
+  createRWAFee: t.String(),
+  createPoolFeeRatio: t.String(),
+});

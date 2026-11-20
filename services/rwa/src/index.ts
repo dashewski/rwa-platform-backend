@@ -15,6 +15,7 @@ const app = await withTraceAsync('rwa.init.main', async () => {
     String(process.env.OPENROUTER_MODEL),
     String(process.env.RABBITMQ_URL),
     String(process.env.SIGNERS_MANAGER_URL),
+    String(process.env.VALIDATORS_POOL_URL),
     chainIds.map((chainId) => ({ chainId, factoryAddress: factories[chainId] })),
     chainIds,
     `https://${String(process.env.BASE_DOMAIN)}${String(process.env.PLACEHOLDER_IMAGE_PATH)}`,

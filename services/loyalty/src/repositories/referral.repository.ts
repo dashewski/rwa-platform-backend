@@ -13,6 +13,19 @@ export class ReferralRepository {
   }
 
   @TraceDecorator()
+  async createIfAbsent(userWallet: string, userId: string) {
+    const doc = await this.model
+      .findOneAndUpdate(
+        { userWallet },
+        { $setOnInsert: { userWallet, userId } },
+        { new: true, upsert: true, setDefaultsOnInsert: true },
+      )
+      .lean();
+
+    return doc;
+  }
+
+  @TraceDecorator()
   async findByUserWallet(userWallet: string) {
     const doc = await this.model
       .findOne({

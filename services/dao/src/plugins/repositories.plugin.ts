@@ -1,25 +1,42 @@
 import { Elysia } from 'elysia';
 import mongoose from 'mongoose';
 import { logger } from '@shared/monitoring/src/monitoring.plugin';
-import { ProposalRepository } from '../repositories/proposal.repository';
-import { VoteRepository } from '../repositories/vote.repository';
-import { StakingRepository } from '../repositories/staking.repository';
-import { StakingHistoryRepository } from '../repositories/stakingHistory.repository';
-import { TimelockTaskRepository } from '../repositories/timelockTask.repository';
-import { TreasuryWithdrawRepository } from '../repositories/treasuryWithdraw.repository';
 import { InboxConsumerMessageRepository } from '@shared/inbox-consumer';
+import { DaoUserRepository } from '../repositories/daoUser.repository';
+import { PlatformTokenTransferRepository } from '../repositories/platformTokenTransfer.repository';
+import { StakingHistoryRepository } from '../repositories/stakingHistory.repository';
+import { ProposalRepository } from '../repositories/proposal.repository';
+import { ProposalVoteRepository } from '../repositories/proposalVote.repository';
+import { TimelockTaskRepository } from '../repositories/timelockTask.repository';
+import { TreasuryWithdrawalHistoryRepository } from '../repositories/treasuryWithdrawalHistory.repository';
+import { TreasuryRewardsRoundRepository } from '../repositories/treasuryRewardsRound.repository';
+import { TreasuryRewardsRoundClaimRepository } from '../repositories/treasuryRewardsRoundClaim.repository';
 import { withTraceSync, withTraceAsync } from '@shared/monitoring/src/tracing';
 
 export const createRepositoriesPlugin = async (mongoUri: string) => {
-  const proposalRepository = withTraceSync('dao.init.repositories.proposal', () => new ProposalRepository());
+  const daoUserRepository = withTraceSync(
+    'dao.init.repositories.dao_user',
+    () => new DaoUserRepository(),
+  );
 
-  const voteRepository = withTraceSync('dao.init.repositories.vote', () => new VoteRepository());
-
-  const stakingRepository = withTraceSync('dao.init.repositories.staking', () => new StakingRepository());
+  const platformTokenTransferRepository = withTraceSync(
+    'dao.init.repositories.platform_token_transfer',
+    () => new PlatformTokenTransferRepository(),
+  );
 
   const stakingHistoryRepository = withTraceSync(
     'dao.init.repositories.staking_history',
     () => new StakingHistoryRepository(),
+  );
+
+  const proposalRepository = withTraceSync(
+    'dao.init.repositories.proposal',
+    () => new ProposalRepository(),
+  );
+
+  const proposalVoteRepository = withTraceSync(
+    'dao.init.repositories.proposal_vote',
+    () => new ProposalVoteRepository(),
   );
 
   const timelockTaskRepository = withTraceSync(
@@ -27,9 +44,19 @@ export const createRepositoriesPlugin = async (mongoUri: string) => {
     () => new TimelockTaskRepository(),
   );
 
-  const treasuryWithdrawRepository = withTraceSync(
-    'dao.init.repositories.treasury_withdraw',
-    () => new TreasuryWithdrawRepository(),
+  const treasuryWithdrawalHistoryRepository = withTraceSync(
+    'dao.init.repositories.treasury_withdrawal_history',
+    () => new TreasuryWithdrawalHistoryRepository(),
+  );
+
+  const treasuryRewardsRoundRepository = withTraceSync(
+    'dao.init.repositories.treasury_rewards_round',
+    () => new TreasuryRewardsRoundRepository(),
+  );
+
+  const treasuryRewardsRoundClaimRepository = withTraceSync(
+    'dao.init.repositories.treasury_rewards_round_claim',
+    () => new TreasuryRewardsRoundClaimRepository(),
   );
 
   const inboxConsumerMessageRepository = withTraceSync(
@@ -48,12 +75,15 @@ export const createRepositoriesPlugin = async (mongoUri: string) => {
 
   const plugin = withTraceSync('dao.init.repositories.plugin', () =>
     new Elysia({ name: 'Repositories' })
-      .decorate('proposalRepository', proposalRepository)
-      .decorate('voteRepository', voteRepository)
-      .decorate('stakingRepository', stakingRepository)
+      .decorate('daoUserRepository', daoUserRepository)
+      .decorate('platformTokenTransferRepository', platformTokenTransferRepository)
       .decorate('stakingHistoryRepository', stakingHistoryRepository)
+      .decorate('proposalRepository', proposalRepository)
+      .decorate('proposalVoteRepository', proposalVoteRepository)
       .decorate('timelockTaskRepository', timelockTaskRepository)
-      .decorate('treasuryWithdrawRepository', treasuryWithdrawRepository)
+      .decorate('treasuryWithdrawalHistoryRepository', treasuryWithdrawalHistoryRepository)
+      .decorate('treasuryRewardsRoundRepository', treasuryRewardsRoundRepository)
+      .decorate('treasuryRewardsRoundClaimRepository', treasuryRewardsRoundClaimRepository)
       .decorate('inboxConsumerMessageRepository', inboxConsumerMessageRepository)
       .onStop(async () => {
         await withTraceAsync('dao.stop.repositories_plugin', async () => {

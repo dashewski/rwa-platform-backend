@@ -4,7 +4,7 @@ import { getTreasuryWithdrawalsRequest, getTreasuryWithdrawalsResponse } from '.
 
 // Private endpoint
 export const getTreasuryWithdrawalsController = (servicesPlugin: ServicesPlugin) => {
-  return new Elysia({ name: 'GetTreasuryWithdrawalsController' }).use(servicesPlugin).post(
+  return new Elysia({ name: 'getTreasuryWithdrawalsController' }).use(servicesPlugin).post(
     '/getTreasuryWithdrawals',
     async ({ body, daoService }) => {
       return await daoService.getTreasuryWithdrawals(body);

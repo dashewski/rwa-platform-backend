@@ -4,7 +4,7 @@ import { getTimelockTasksRequest, getTimelockTasksResponse } from '../models/val
 
 // Private endpoint
 export const getTimelockTasksController = (servicesPlugin: ServicesPlugin) => {
-  return new Elysia({ name: 'GetTimelockTasksController' }).use(servicesPlugin).post(
+  return new Elysia({ name: 'getTimelockTasksController' }).use(servicesPlugin).post(
     '/getTimelockTasks',
     async ({ body, daoService }) => {
       return await daoService.getTimelockTasks(body);

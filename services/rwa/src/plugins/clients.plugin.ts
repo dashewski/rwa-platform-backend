@@ -2,7 +2,7 @@ import { Elysia } from 'elysia';
 import { OpenRouterClient } from '@shared/openrouter/client';
 import { logger } from '@shared/monitoring/src/monitoring.plugin';
 import { RabbitMQClient } from '../clients/rabbitmq.client';
-import { createSignersManagerClient } from '../clients/eden.clients';
+import { createSignersManagerClient, createValidatorsPoolClient } from '../clients/eden.clients';
 import { RedisEventsClient } from '@shared/redis-events/src/redis-events.client';
 import { PoolEventsClient } from '../clients/poolEvents.client';
 import { withTraceSync, withTraceAsync } from '@shared/monitoring/src/tracing';
@@ -14,10 +14,15 @@ export const createClientsPlugin = async (
   openRouterBaseUrl: string,
   rabbitMqUri: string,
   signersManagerUrl: string,
+  validatorsPoolUrl: string,
   chainIds: string[],
 ) => {
   const signersManagerClient = withTraceSync('rwa.init.clients.signers_manager', () =>
     createSignersManagerClient(signersManagerUrl),
+  );
+
+  const validatorsPoolClient = withTraceSync('rwa.init.clients.validators_pool', () =>
+    createValidatorsPoolClient(validatorsPoolUrl),
   );
 
   const redisEventsClient = withTraceSync(
@@ -43,6 +48,7 @@ export const createClientsPlugin = async (
   const plugin = withTraceSync('rwa.init.clients.plugin', () =>
     new Elysia({ name: 'Clients' })
       .decorate('signersManagerClient', signersManagerClient)
+      .decorate('validatorsPoolClient', validatorsPoolClient)
       .decorate('redisEventsClient', redisEventsClient)
       .decorate('poolEventsClient', poolEventsClient)
       .decorate('openRouterClient', openRouterClient)

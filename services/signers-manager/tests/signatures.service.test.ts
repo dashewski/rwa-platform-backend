@@ -8,7 +8,6 @@
  */
 import { afterEach, beforeEach, describe, expect, mock, test } from 'bun:test';
 import mongoose from 'mongoose';
-import { ethers } from 'ethers';
 import { AppError } from '@shared/errors/app-errors';
 import { SignaturesService } from '../src/services/signatures.service';
 import type { SignatureRepository } from '../src/repositories/signature.repository';
@@ -41,13 +40,13 @@ const TASK = {
 };
 
 /**
- * Independent derivation of the manager-side final hash:
- * keccak256(abi-packed bytes32 innerHash ++ uint256 expired), recomputed here
- * as raw keccak256 over the manually zero-padded concatenation, so the
- * assertion does not simply re-run the helper under test.
+ * The manager no longer derives anything: `expired` is the last field of the
+ * preimage itself and the caller (rwa / loyalty / validator) hashes it in.
+ * Verified here by checking the hash travels through byte-identical — a
+ * derivation would necessarily change it.
  */
-function finalHash(innerHash: string, expired: number): string {
-  return ethers.keccak256(ethers.concat([innerHash, ethers.zeroPadValue(ethers.toBeHex(expired), 32)]));
+function passthrough(hash: string): string {
+  return hash;
 }
 
 describe('SignaturesService (unit, fake repositories and outbox)', () => {
@@ -89,13 +88,13 @@ describe('SignaturesService (unit, fake repositories and outbox)', () => {
     (mongoose.connection as unknown as { transaction: unknown }).transaction = originalTransaction;
   });
 
-  test('createTask: persists the derived final hash, notifies signers and returns a mapped task', async () => {
-    const expectedHash = finalHash(INNER_HASH, EXPIRED_FUTURE);
+  test('createTask: persists the caller hash verbatim, notifies signers and returns a mapped task', async () => {
+    const expectedHash = passthrough(INNER_HASH);
 
     const task = await service.createTask(TASK);
 
     expect(tasks.create).toHaveBeenCalledTimes(1);
-    expect(tasks.create).toHaveBeenCalledWith({ ...TASK, hash: expectedHash });
+    expect(tasks.create).toHaveBeenCalledWith(TASK);
     expect(outbox.publish).toHaveBeenCalledTimes(1);
     expect(outbox.publish).toHaveBeenCalledWith(
       'sign.exchange',
@@ -106,7 +105,6 @@ describe('SignaturesService (unit, fake repositories and outbox)', () => {
 
     expect(task).toMatchObject({ ...TASK, hash: expectedHash, completed: false });
     expect(task.hash).toBe(expectedHash);
-    expect(task.hash).not.toBe(INNER_HASH); // the inner hash never leaves the manager
     expect(typeof task.id).toBe('string');
     expect(task.id).toHaveLength(24); // Mongo ObjectId hex
     expect(task).not.toHaveProperty('_id');
@@ -116,13 +114,21 @@ describe('SignaturesService (unit, fake repositories and outbox)', () => {
     expect(tasks.store.get(task.id)?.hash).toBe(expectedHash);
   });
 
-  test('createTask: the same inner hash with a fresh expiry becomes a separate task', async () => {
+  test('createTask: `expired` rides inside the hash that reaches signers unchanged', async () => {
+    // With the two-step hash gone, two different expiry windows are just two
+    // different preimages hashed upstream — the manager must pass both through
+    // untouched rather than folding `expired` in itself.
     const first = await service.createTask({ ...TASK, requiredSignatures: 1 });
-    const second = await service.createTask({ ...TASK, requiredSignatures: 1, expired: EXPIRED_LATER });
+    const second = await service.createTask({
+      ...TASK,
+      requiredSignatures: 1,
+      hash: `0x${'22'.repeat(32)}`,
+      expired: EXPIRED_LATER,
+    });
 
     expect(tasks.create).toHaveBeenCalledTimes(2);
-    expect(first.hash).toBe(finalHash(INNER_HASH, EXPIRED_FUTURE));
-    expect(second.hash).toBe(finalHash(INNER_HASH, EXPIRED_LATER));
+    expect(first.hash).toBe(INNER_HASH);
+    expect(second.hash).toBe(`0x${'22'.repeat(32)}`);
     expect(second.hash).not.toBe(first.hash);
     expect(second.id).not.toBe(first.id);
   });
@@ -133,7 +139,7 @@ describe('SignaturesService (unit, fake repositories and outbox)', () => {
     // no duplicate pre-check: it forwards whatever the repository throws and must
     // not tell signers about a task that was never stored.
     const conflict = new AppError({
-      message: `Duplicate signature task for hash ${finalHash(INNER_HASH, EXPIRED_FUTURE)}`,
+      message: `Duplicate signature task for hash ${INNER_HASH}`,
       statusCode: 409,
       code: 'CONFLICT',
     });
@@ -208,7 +214,7 @@ describe('SignaturesService (unit, fake repositories and outbox)', () => {
 
     expect(result).toMatchObject({
       id: task.id,
-      hash: finalHash(INNER_HASH, EXPIRED_FUTURE),
+      hash: INNER_HASH,
       requiredSignatures: 2,
       expired: EXPIRED_FUTURE,
       completed: false,

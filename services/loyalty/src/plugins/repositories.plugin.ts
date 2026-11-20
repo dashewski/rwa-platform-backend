@@ -1,33 +1,39 @@
 import { Elysia } from 'elysia';
 import mongoose from 'mongoose';
 import { logger } from '@shared/monitoring/src/monitoring.plugin';
-import { FeesRepository } from '../repositories/fees.repository';
+import { ProtocolFeesRepository } from '../repositories/protocolFees.repository';
 import { ReferralRepository } from '../repositories/referral.repository';
-import { ReferrerClaimHistoryRepository } from '../repositories/referrerClaimHistory.repository';
-import { CommissionHistoryRepository } from '../repositories/commissionHistory.repository';
-import { ReferrerWithdrawRepository } from '../repositories/referrerWithdraw.repository';
+import { ReferrerRewardRepository } from '../repositories/referrerReward.repository';
+import { ReferrerWithdrawalRepository } from '../repositories/referrerWithdrawal.repository';
+import { ReferrerBalanceRepository } from '../repositories/referrerBalance.repository';
+import { UserFeesRepository } from '../repositories/userFees.repository';
 import { InboxConsumerMessageRepository } from '@shared/inbox-consumer';
 import { withTraceSync, withTraceAsync } from '@shared/monitoring/src/tracing';
 
 export const createRepositoriesPlugin = async (mongoUri: string) => {
-  const feesRepository = withTraceSync('loyalty.init.repositories.fees', () => new FeesRepository());
+  const protocolFeesRepository = withTraceSync(
+    'loyalty.init.repositories.protocol_fees',
+    () => new ProtocolFeesRepository(),
+  );
 
   const referralRepository = withTraceSync('loyalty.init.repositories.referral', () => new ReferralRepository());
 
-  const referrerClaimHistoryRepository = withTraceSync(
-    'loyalty.init.repositories.referrer_claim_history',
-    () => new ReferrerClaimHistoryRepository(),
+  const referrerRewardRepository = withTraceSync(
+    'loyalty.init.repositories.referrer_reward',
+    () => new ReferrerRewardRepository(),
   );
 
-  const commissionHistoryRepository = withTraceSync(
-    'loyalty.init.repositories.commission_history',
-    () => new CommissionHistoryRepository(),
+  const referrerWithdrawalRepository = withTraceSync(
+    'loyalty.init.repositories.referrer_withdrawal',
+    () => new ReferrerWithdrawalRepository(),
   );
 
-  const referrerWithdrawRepository = withTraceSync(
-    'loyalty.init.repositories.referrer_withdraw',
-    () => new ReferrerWithdrawRepository(),
+  const referrerBalanceRepository = withTraceSync(
+    'loyalty.init.repositories.referrer_balance',
+    () => new ReferrerBalanceRepository(),
   );
+
+  const userFeesRepository = withTraceSync('loyalty.init.repositories.user_fees', () => new UserFeesRepository());
 
   const inboxConsumerMessageRepository = withTraceSync(
     'loyalty.init.repositories.inbox_consumer_message',
@@ -45,11 +51,12 @@ export const createRepositoriesPlugin = async (mongoUri: string) => {
 
   const plugin = withTraceSync('loyalty.init.repositories.plugin', () =>
     new Elysia({ name: 'Repositories' })
-      .decorate('feesRepository', feesRepository)
+      .decorate('protocolFeesRepository', protocolFeesRepository)
       .decorate('referralRepository', referralRepository)
-      .decorate('referrerClaimHistoryRepository', referrerClaimHistoryRepository)
-      .decorate('commissionHistoryRepository', commissionHistoryRepository)
-      .decorate('referrerWithdrawRepository', referrerWithdrawRepository)
+      .decorate('referrerRewardRepository', referrerRewardRepository)
+      .decorate('referrerWithdrawalRepository', referrerWithdrawalRepository)
+      .decorate('referrerBalanceRepository', referrerBalanceRepository)
+      .decorate('userFeesRepository', userFeesRepository)
       .decorate('inboxConsumerMessageRepository', inboxConsumerMessageRepository)
       .onStop(async () => {
         await withTraceAsync('loyalty.stop.repositories_plugin', async () => {

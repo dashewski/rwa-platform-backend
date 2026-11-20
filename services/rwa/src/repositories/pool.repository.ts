@@ -88,6 +88,7 @@ export class PoolRepository {
         | 'riskScore'
         | 'approvalSignaturesTaskId'
         | 'approvalSignaturesTaskExpired'
+        | 'createPoolFeeRatio'
 
 
         | 'image'

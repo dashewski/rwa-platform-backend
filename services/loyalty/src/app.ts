@@ -13,7 +13,8 @@ export async function createApp(
   mongoUri: string,
   rabbitMqUri: string,
   signersManagerUrl: string,
-  referralRewardPercentage: number,
+  referralRewardBasisPoints: number,
+  feeTokenDecimals: Record<string, Record<string, number>>,
   supportedNetworks: any[],
   chainIds: string[],
 ) {
@@ -28,7 +29,7 @@ export async function createApp(
   );
 
   const servicesPlugin = withTraceSync('loyalty.init.services_plugin', () =>
-    createServicesPlugin(repositoriesPlugin, clientsPlugin, referralRewardPercentage, supportedNetworks),
+    createServicesPlugin(repositoriesPlugin, clientsPlugin, referralRewardBasisPoints, feeTokenDecimals, supportedNetworks),
   );
 
   const controllersPlugin = withTraceSync('loyalty.init.controllers_plugin', () =>

@@ -33,6 +33,15 @@ import { rejectPoolApprovalSignatures } from '../../src/graphql/modules/rwa/reso
 import { poolDeployed } from '../../src/graphql/modules/rwa/resolvers/subscriptions/poolDeployed';
 
 const INFO = {} as GraphQLResolveInfo;
+const FEES_TOKEN_ADDRESS = '0x1c0e214bB702572E5582085d6E25c39A2B13510d';
+const USER_FEES = {
+  userWallet: fakeUser.wallet,
+  chainId: '97',
+  feesTokenAddress: FEES_TOKEN_ADDRESS.toLowerCase(),
+  totalProtocolFees: '0',
+  createRWAFee: '5',
+  createPoolFeeRatio: '1000',
+};
 const BUSINESS = {
   id: 'business-1',
   chainId: '8453',
@@ -114,6 +123,7 @@ const EDIT_BUSINESS_INPUT = {
 
 const REQUEST_BUSINESS_SIGNATURES_INPUT = {
   id: 'business-1',
+  feesTokenAddress: FEES_TOKEN_ADDRESS,
   // Both wallet fields are deprecated/ignored by the resolver; they must not win over the derived values.
   ownerWallet: '0xinput-owner',
   deployerWallet: '0xinput-deployer',
@@ -150,6 +160,7 @@ const EDIT_POOL_INPUT = {
 
 const REQUEST_POOL_SIGNATURES_INPUT = {
   id: 'pool-1',
+  feesTokenAddress: FEES_TOKEN_ADDRESS,
   // Both wallet fields are deprecated/ignored by the resolver; they must not win over the derived values.
   ownerWallet: '0xinput-owner',
   deployerWallet: '0xinput-deployer',
@@ -600,7 +611,8 @@ describe('rwa resolvers (unit, fake clients/services)', () => {
       const fake = createFakeContext({ user: fakeUser });
       fake.clients.rwaClient.getBusiness.post.mockImplementation(async () => edenOk(BUSINESS));
       fake.services.ownership.getOwnerWallet.mockImplementation(async () => '0xowner-wallet');
-      const response = { taskId: 'task-1' };
+      fake.clients.loyaltyClient.getUserFees.post.mockImplementation(async () => edenOk(USER_FEES));
+      const response = { taskId: 'task-1', fee: '5' };
       fake.clients.rwaClient.requestBusinessApprovalSignatures.post.mockImplementation(async () => edenOk(response));
 
       const result = await requestBusinessApprovalSignatures!(
@@ -654,6 +666,7 @@ describe('rwa resolvers (unit, fake clients/services)', () => {
     test('maps a failed signature request to 502 BAD_GATEWAY', async () => {
       const fake = createFakeContext({ user: fakeUser });
       fake.clients.rwaClient.getBusiness.post.mockImplementation(async () => edenOk(BUSINESS));
+      fake.clients.loyaltyClient.getUserFees.post.mockImplementation(async () => edenOk(USER_FEES));
       fake.clients.rwaClient.requestBusinessApprovalSignatures.post.mockImplementation(async () =>
         edenError(500, 'INTERNAL_ERROR', 'signers down'),
       );
@@ -1037,8 +1050,9 @@ describe('rwa resolvers (unit, fake clients/services)', () => {
       const fake = createFakeContext({ user: fakeUser });
       fake.clients.rwaClient.getPool.post.mockImplementation(async () => edenOk(POOL));
       fake.services.ownership.getOwnerWallet.mockImplementation(async () => '0xowner-wallet');
+      fake.clients.loyaltyClient.getUserFees.post.mockImplementation(async () => edenOk(USER_FEES));
       fake.clients.rwaClient.requestPoolApprovalSignatures.post.mockImplementation(async () =>
-        edenOk({ taskId: 'task-1', extra: 'ignored' }),
+        edenOk({ taskId: 'task-1', fee: '5', extra: 'ignored' }),
       );
 
       const result = await requestPoolApprovalSignatures!(
@@ -1066,10 +1080,10 @@ describe('rwa resolvers (unit, fake clients/services)', () => {
         id: 'pool-1',
         ownerWallet: '0xowner-wallet',
         deployerWallet: fakeUser.wallet,
-        createPoolFeeRatio: '0.3',
+        createPoolFeeRatio: '1000',
       });
-      // Only taskId is exposed (ApprovalSignaturesResponse), the rest of the payload is dropped.
-      expect(result).toEqual({ taskId: 'task-1' });
+      // Only taskId and fee are exposed (ApprovalSignaturesResponse), the rest of the payload is dropped.
+      expect(result).toEqual({ taskId: 'task-1', fee: '5' });
     });
 
     test('propagates an ownership rejection and never requests signatures', async () => {
@@ -1111,6 +1125,7 @@ describe('rwa resolvers (unit, fake clients/services)', () => {
     test('maps a failed signature request to 502 BAD_GATEWAY', async () => {
       const fake = createFakeContext({ user: fakeUser });
       fake.clients.rwaClient.getPool.post.mockImplementation(async () => edenOk(POOL));
+      fake.clients.loyaltyClient.getUserFees.post.mockImplementation(async () => edenOk(USER_FEES));
       fake.clients.rwaClient.requestPoolApprovalSignatures.post.mockImplementation(async () =>
         edenError(500, 'INTERNAL_ERROR', 'signers down'),
       );

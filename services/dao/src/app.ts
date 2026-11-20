@@ -5,8 +5,8 @@ import { ErrorHandlerPlugin } from '@shared/errors/error-handler.plugin';
 import { createRepositoriesPlugin } from './plugins/repositories.plugin';
 import { createClientsPlugin } from './plugins/clients.plugin';
 import { createServicesPlugin } from './plugins/services.plugin';
-import { createControllersPlugin } from './plugins/controllers.plugin';
 import { createDaemonsPlugin } from './plugins/daemons.plugin';
+import { createControllersPlugin } from './plugins/controllers.plugin';
 import { withTraceSync, withTraceAsync } from '@shared/monitoring/src/tracing';
 
 export async function createApp(mongoUri: string, rabbitMqUri: string, chainIds: string[]) {
@@ -22,7 +22,9 @@ export async function createApp(mongoUri: string, rabbitMqUri: string, chainIds:
 
   const servicesPlugin = withTraceSync('dao.init.services_plugin', () => createServicesPlugin(repositoriesPlugin));
 
-  const controllersPlugin = withTraceSync('dao.init.controllers_plugin', () => createControllersPlugin(servicesPlugin));
+  const controllersPlugin = withTraceSync('dao.init.controllers_plugin', () =>
+    createControllersPlugin(servicesPlugin),
+  );
 
   const daemonsPlugin = await withTraceAsync(
     'dao.init.daemons_plugin',
@@ -37,8 +39,8 @@ export async function createApp(mongoUri: string, rabbitMqUri: string, chainIds:
       .use(repositoriesPlugin)
       .use(clientsPlugin)
       .use(servicesPlugin)
-      .use(daemonsPlugin)
-      .use(controllersPlugin);
+      .use(controllersPlugin)
+      .use(daemonsPlugin);
   });
 
   return app;

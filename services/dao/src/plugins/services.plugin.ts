@@ -9,12 +9,15 @@ export const createServicesPlugin = (repositoriesPlugin: RepositoriesPlugin) => 
     'dao.init.services.dao',
     () =>
       new DaoService(
-        repositoriesPlugin.decorator.proposalRepository,
-        repositoriesPlugin.decorator.stakingRepository,
+        repositoriesPlugin.decorator.daoUserRepository,
+        repositoriesPlugin.decorator.platformTokenTransferRepository,
         repositoriesPlugin.decorator.stakingHistoryRepository,
+        repositoriesPlugin.decorator.proposalRepository,
+        repositoriesPlugin.decorator.proposalVoteRepository,
         repositoriesPlugin.decorator.timelockTaskRepository,
-        repositoriesPlugin.decorator.treasuryWithdrawRepository,
-        repositoriesPlugin.decorator.voteRepository,
+        repositoriesPlugin.decorator.treasuryWithdrawalHistoryRepository,
+        repositoriesPlugin.decorator.treasuryRewardsRoundRepository,
+        repositoriesPlugin.decorator.treasuryRewardsRoundClaimRepository,
       ),
   );
 

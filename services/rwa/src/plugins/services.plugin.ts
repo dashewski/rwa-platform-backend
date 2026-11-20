@@ -27,6 +27,7 @@ export const createServicesPlugin = (
         repositoriesPlugin.decorator.businessRepository,
         clientsPlugin.decorator.openRouterClient,
         clientsPlugin.decorator.signersManagerClient,
+        clientsPlugin.decorator.validatorsPoolClient,
         supportedNetworks,
         openRouterModel,
         filesBaseUrl,

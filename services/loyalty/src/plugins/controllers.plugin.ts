@@ -1,16 +1,19 @@
 import { Elysia } from 'elysia';
-import { getFeesController } from '../controllers/getFees.controller';
+import { getProtocolFeesController } from '../controllers/getProtocolFees.controller';
 import { getReferralsController } from '../controllers/getReferrals.controller';
 import { registerReferralController } from '../controllers/registerReferral.controller';
-import { getReferrerWithdrawsController } from '../controllers/getReferrerWithdraws.controller';
-import { getReferrerClaimHistoryController } from '../controllers/getReferrerClaimHistory.controller';
-import { getCommissionHistoryController } from '../controllers/getCommissionHistory.controller';
+import { getReferrerBalancesController } from '../controllers/getReferrerBalances.controller';
+import { getReferrerRewardsController } from '../controllers/getReferrerRewards.controller';
+import { getReferrerWithdrawalsController } from '../controllers/getReferrerWithdrawals.controller';
 import { createReferrerWithdrawTaskController } from '../controllers/createReferrerWithdrawTask.controller';
+import { getUserFeesController } from '../controllers/getUserFees.controller';
 import type { ServicesPlugin } from './services.plugin';
 import { withTraceSync } from '@shared/monitoring/src/tracing';
 
 export const createControllersPlugin = (servicesPlugin: ServicesPlugin) => {
-  const getFeesCtrl = withTraceSync('loyalty.init.controllers.get_fees', () => getFeesController(servicesPlugin));
+  const getProtocolFeesCtrl = withTraceSync('loyalty.init.controllers.get_protocol_fees', () =>
+    getProtocolFeesController(servicesPlugin),
+  );
 
   const getReferralsCtrl = withTraceSync('loyalty.init.controllers.get_referrals', () =>
     getReferralsController(servicesPlugin),
@@ -20,31 +23,36 @@ export const createControllersPlugin = (servicesPlugin: ServicesPlugin) => {
     registerReferralController(servicesPlugin),
   );
 
-  const getReferrerWithdrawsCtrl = withTraceSync('loyalty.init.controllers.get_referrer_withdraws', () =>
-    getReferrerWithdrawsController(servicesPlugin),
+  const getReferrerBalancesCtrl = withTraceSync('loyalty.init.controllers.get_referrer_balances', () =>
+    getReferrerBalancesController(servicesPlugin),
   );
 
-  const getReferrerClaimHistoryCtrl = withTraceSync('loyalty.init.controllers.get_referrer_claim_history', () =>
-    getReferrerClaimHistoryController(servicesPlugin),
+  const getReferrerRewardsCtrl = withTraceSync('loyalty.init.controllers.get_referrer_rewards', () =>
+    getReferrerRewardsController(servicesPlugin),
   );
 
-  const getCommissionHistoryCtrl = withTraceSync('loyalty.init.controllers.get_commission_history', () =>
-    getCommissionHistoryController(servicesPlugin),
+  const getReferrerWithdrawalsCtrl = withTraceSync('loyalty.init.controllers.get_referrer_withdrawals', () =>
+    getReferrerWithdrawalsController(servicesPlugin),
   );
 
   const createReferrerWithdrawTaskCtrl = withTraceSync('loyalty.init.controllers.create_referrer_withdraw_task', () =>
     createReferrerWithdrawTaskController(servicesPlugin),
   );
 
+  const getUserFeesCtrl = withTraceSync('loyalty.init.controllers.get_user_fees', () =>
+    getUserFeesController(servicesPlugin),
+  );
+
   const plugin = withTraceSync('loyalty.init.controllers.plugin', () =>
     new Elysia({ name: 'Controllers' })
-      .use(getFeesCtrl)
+      .use(getProtocolFeesCtrl)
       .use(getReferralsCtrl)
       .use(registerReferralCtrl)
-      .use(getReferrerWithdrawsCtrl)
-      .use(getReferrerClaimHistoryCtrl)
-      .use(getCommissionHistoryCtrl)
-      .use(createReferrerWithdrawTaskCtrl),
+      .use(getReferrerBalancesCtrl)
+      .use(getReferrerRewardsCtrl)
+      .use(getReferrerWithdrawalsCtrl)
+      .use(createReferrerWithdrawTaskCtrl)
+      .use(getUserFeesCtrl),
   );
 
   return plugin;

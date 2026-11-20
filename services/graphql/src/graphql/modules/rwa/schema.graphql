@@ -27,6 +27,8 @@ type Business {
   fileId: String
   approvalSignaturesTaskId: String
   approvalSignaturesTaskExpired: Float
+  createRWAFee: String
+  deployFeeToken: String
   country: String
   businessType: String
   socials: [SocialLink!]!
@@ -103,6 +105,7 @@ type Pool {
   # Approval
   approvalSignaturesTaskId: String
   approvalSignaturesTaskExpired: Float
+  createPoolFeeRatio: String
 
   # Evaluation
 
@@ -225,20 +228,23 @@ input IncomingTrancheInput {
 
 input RequestBusinessApprovalSignaturesInput {
   id: ID!
+  feesTokenAddress: String!
   ownerWallet: String @deprecated(reason: "Ignored: the owner wallet is derived server-side from the entity owner")
   deployerWallet: String @deprecated(reason: "Ignored: the deployer wallet is derived server-side from the authenticated user")
-  createRWAFee: String!
+  createRWAFee: String @deprecated(reason: "Ignored: the fee is derived server-side from the loyalty service")
 }
 
 input RequestPoolApprovalSignaturesInput {
   id: ID!
+  feesTokenAddress: String!
   ownerWallet: String @deprecated(reason: "Ignored: the owner wallet is derived server-side from the entity owner")
   deployerWallet: String @deprecated(reason: "Ignored: the deployer wallet is derived server-side from the authenticated user")
-  createPoolFeeRatio: String!
+  createPoolFeeRatio: String @deprecated(reason: "Ignored: the fee ratio is derived server-side from the loyalty service")
 }
 
 type ApprovalSignaturesResponse {
   taskId: String!
+  fee: String!
 }
 
 input FilterInput {

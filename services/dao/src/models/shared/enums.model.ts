@@ -1,19 +1,10 @@
 import { t } from 'elysia';
 
 /*
- * Proposal state enum
+ * Staking history type enum
  */
-export const ProposalStateList = ['pending', 'executed', 'canceled'] as const;
+export const StakingHistoryTypeList = ['stake', 'unstake'] as const;
 
-export const proposalStateSchema = t.Union([t.Literal('pending'), t.Literal('executed'), t.Literal('canceled')]);
+export const stakingHistoryTypeSchema = t.Union([t.Literal('stake'), t.Literal('unstake')]);
 
-export type ProposalState = typeof proposalStateSchema.static;
-
-/*
- * Staking operation enum
- */
-export const StakingOperationList = ['staked', 'unstaked'] as const;
-
-export const stakingOperationSchema = t.Union([t.Literal('staked'), t.Literal('unstaked')]);
-
-export type StakingOperation = typeof stakingOperationSchema.static;
+export type StakingHistoryType = typeof stakingHistoryTypeSchema.static;

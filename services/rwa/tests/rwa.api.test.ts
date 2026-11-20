@@ -35,6 +35,7 @@ const FACTORY_ADDRESS = '0xF46A71cac8B1A8F734559Cc4367CD1546A1A29bF';
 const OWNER_WALLET = '0x70997970c51812dc3a010c7d01b50e0d17dc79c8';
 const DEPLOYER_WALLET = '0x3c44cdddb6a900fa2b585dd299e03d12fa4293bc';
 const CREATE_RWA_FEE = '1000000000000000';
+const DEPLOY_FEE_TOKEN = '0x1c0e214bB702572E5582085d6E25c39A2B13510d';
 const OPEN_ROUTER_MODEL = 'test/model';
 const PLACEHOLDER_IMAGE_URL = 'https://test.domain/placeholder.png';
 const FILES_BASE_URL = 'https://test.domain/files';
@@ -200,11 +201,12 @@ describe('rwa HTTP layer (component, fake repositories and clients)', () => {
       ownerWallet: OWNER_WALLET,
       deployerWallet: DEPLOYER_WALLET,
       createRWAFee: CREATE_RWA_FEE,
+      deployFeeToken: DEPLOY_FEE_TOKEN,
     };
 
     const first = await post(app, '/requestBusinessApprovalSignatures', payload);
     expect(first.status).toBe(200);
-    expect(first.body).toEqual({ taskId: DEFAULT_SIGNATURE_TASK_ID });
+    expect(first.body).toEqual({ taskId: DEFAULT_SIGNATURE_TASK_ID, fee: CREATE_RWA_FEE });
 
     const second = await post(app, '/requestBusinessApprovalSignatures', payload);
     expect(second.status).toBe(403);

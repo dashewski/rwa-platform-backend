@@ -6,7 +6,6 @@ import { MetricsDecorator } from '@shared/monitoring/src/metricsDecorator';
 import { LogDecorator } from '@shared/monitoring/src/logDecorator';
 import { setSpanAttributes } from '@shared/monitoring/src/tracing';
 import { AppError } from '@shared/errors/app-errors';
-import { ethers } from 'ethers';
 import mongoose from 'mongoose';
 import type { RabbitMQClient } from '../clients/rabbitmq.client';
 
@@ -46,20 +45,10 @@ export class SignaturesService {
       hash: data.hash,
     });
 
-    // Derive the final message hash here, on the manager: the contract verifies
-    // signatures over keccak(innerHash ++ expired) (Factory.sol, ReferralTreasury.sol).
-    // The task is identified by this final hash (unique index on `hash`), so a retry
-    // with a fresh expiry naturally gets a new task, while an identical repeat within
-    // the same expiry window is rejected as a duplicate.
-    const finalHash = ethers.solidityPackedKeccak256(['bytes32', 'uint256'], [data.hash, data.expired]);
-
     let taskId = '';
 
     await mongoose.connection.transaction(async () => {
-      const task = await this.signatureTaskRepository.create({
-        ...data,
-        hash: finalHash,
-      });
+      const task = await this.signatureTaskRepository.create(data);
 
       taskId = task._id.toString();
 
@@ -68,7 +57,7 @@ export class SignaturesService {
         this.outboxPublisher.rabbitClient.getSignExchange(),
         'task',
         {
-          hash: finalHash,
+          hash: task.hash,
           taskId,
           expired: data.expired,
         },

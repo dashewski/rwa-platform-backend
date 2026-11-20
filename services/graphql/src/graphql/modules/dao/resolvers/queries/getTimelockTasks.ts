@@ -11,7 +11,7 @@ export const getTimelockTasks: QueryResolvers['getTimelockTasks'] = async (_pare
 
   if (response.error) {
     throw new AppError({
-      message: 'Failed to get timelock tasks',
+      message: 'Failed to get timelockTasks',
       statusCode: 502,
       code: 'BAD_GATEWAY',
     });

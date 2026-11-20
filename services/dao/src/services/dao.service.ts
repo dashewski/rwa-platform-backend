@@ -1,22 +1,31 @@
-import { ProposalRepository } from '../repositories/proposal.repository';
-import { StakingRepository } from '../repositories/staking.repository';
-import { StakingHistoryRepository } from '../repositories/stakingHistory.repository';
-import { TimelockTaskRepository } from '../repositories/timelockTask.repository';
-import { TreasuryWithdrawRepository } from '../repositories/treasuryWithdraw.repository';
-import { VoteRepository } from '../repositories/vote.repository';
 import mongoose from 'mongoose';
 import type { SortOrder } from 'mongoose';
-import type { IProposalEntity } from '../models/entity/proposal.entity';
-import type { IVoteEntity } from '../models/entity/vote.entity';
+import { DaoUserRepository } from '../repositories/daoUser.repository';
+import { PlatformTokenTransferRepository } from '../repositories/platformTokenTransfer.repository';
+import { StakingHistoryRepository } from '../repositories/stakingHistory.repository';
+import { ProposalRepository } from '../repositories/proposal.repository';
+import { ProposalVoteRepository } from '../repositories/proposalVote.repository';
+import { TimelockTaskRepository } from '../repositories/timelockTask.repository';
+import { TreasuryWithdrawalHistoryRepository } from '../repositories/treasuryWithdrawalHistory.repository';
+import { TreasuryRewardsRoundRepository } from '../repositories/treasuryRewardsRound.repository';
+import { TreasuryRewardsRoundClaimRepository } from '../repositories/treasuryRewardsRoundClaim.repository';
+import type { IDaoUserEntity } from '../models/entity/daoUser.entity';
+import type { IPlatformTokenTransferEntity } from '../models/entity/platformTokenTransfer.entity';
 import type { IStakingHistoryEntity } from '../models/entity/stakingHistory.entity';
+import type { IProposalEntity } from '../models/entity/proposal.entity';
+import type { IProposalVoteEntity } from '../models/entity/proposalVote.entity';
 import type { ITimelockTaskEntity } from '../models/entity/timelockTask.entity';
-import type { ITreasuryWithdrawEntity } from '../models/entity/treasuryWithdraw.entity';
-import type { IStakingEntity } from '../models/entity/staking.entity';
+import type { ITreasuryWithdrawalHistoryEntity } from '../models/entity/treasuryWithdrawalHistory.entity';
+import type { ITreasuryRewardsRoundEntity } from '../models/entity/treasuryRewardsRound.entity';
+import type { ITreasuryRewardsRoundClaimEntity } from '../models/entity/treasuryRewardsRoundClaim.entity';
 import type { BlockchainEvent } from '@shared/blockchain';
 import { TraceDecorator } from '@shared/monitoring/src/traceDecorator';
 import { MetricsDecorator } from '@shared/monitoring/src/metricsDecorator';
 import { LogDecorator } from '@shared/monitoring/src/logDecorator';
 import { setSpanAttributes } from '@shared/monitoring/src/tracing';
+
+const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000';
+const POINTS_YEAR_SECONDS = 365n * 24n * 60n * 60n;
 
 /**
  * DAO event handlers.
@@ -27,18 +36,247 @@ import { setSpanAttributes } from '@shared/monitoring/src/tracing';
  */
 export class DaoService {
   constructor(
-    private readonly proposalRepository: ProposalRepository,
-    private readonly stakingRepository: StakingRepository,
+    private readonly daoUserRepository: DaoUserRepository,
+    private readonly platformTokenTransferRepository: PlatformTokenTransferRepository,
     private readonly stakingHistoryRepository: StakingHistoryRepository,
+    private readonly proposalRepository: ProposalRepository,
+    private readonly proposalVoteRepository: ProposalVoteRepository,
     private readonly timelockTaskRepository: TimelockTaskRepository,
-    private readonly treasuryWithdrawRepository: TreasuryWithdrawRepository,
-    private readonly voteRepository: VoteRepository,
+    private readonly treasuryWithdrawalHistoryRepository: TreasuryWithdrawalHistoryRepository,
+    private readonly treasuryRewardsRoundRepository: TreasuryRewardsRoundRepository,
+    private readonly treasuryRewardsRoundClaimRepository: TreasuryRewardsRoundClaimRepository,
   ) {
     mongoose.set('transactionAsyncLocalStorage', true);
   }
 
   /**
-   * Process Governance_ProposalCreated event
+   * Process PlatformToken_Transfer event.
+   * Writes the transfer to the history and mirrors the free balance of both sides.
+   */
+  @TraceDecorator()
+  @MetricsDecorator()
+  @LogDecorator({
+    args: (a) => ({
+      emittedFrom: a[0].data.emittedFrom,
+      from: a[0].data.from,
+      to: a[0].data.to,
+      chainId: a[0].chainId,
+      transactionHash: a[0].transactionHash,
+      logIndex: a[0].logIndex,
+    }),
+  })
+  async processPlatformTokenTransfer(
+    event: BlockchainEvent<{
+      emittedFrom: string;
+      from: string;
+      to: string;
+      amount: string;
+    }>,
+    commitInbox: () => Promise<void>,
+  ) {
+    setSpanAttributes({
+      wallet: event.data.from,
+      chainId: String(event.chainId),
+      transactionHash: event.transactionHash,
+    });
+    await mongoose.connection.transaction(async () => {
+      await this.platformTokenTransferRepository.create({
+        from: event.data.from,
+        to: event.data.to,
+        tokenAddress: event.data.emittedFrom,
+        amount: event.data.amount,
+        chainId: String(event.chainId),
+        transactionHash: event.transactionHash,
+        logIndex: event.logIndex,
+        blockNumber: event.blockNumber,
+      });
+
+      // Mints and burns move the supply instead of a wallet balance, so the zero
+      // address must not get a DaoUser document of its own.
+      if (event.data.from !== ZERO_ADDRESS) {
+        await this.daoUserRepository.incrementBalance(
+          event.data.from,
+          String(event.chainId),
+          `-${event.data.amount}`,
+        );
+      }
+      if (event.data.to !== ZERO_ADDRESS) {
+        await this.daoUserRepository.incrementBalance(
+          event.data.to,
+          String(event.chainId),
+          event.data.amount,
+        );
+      }
+
+      await commitInbox();
+    });
+  }
+
+  /**
+   * Process DaoStaking_TokensStaked event.
+   * Writes the operation to the history and mirrors the absolute stake amount.
+   */
+  @TraceDecorator()
+  @MetricsDecorator()
+  @LogDecorator({
+    args: (a) => ({
+      emittedFrom: a[0].data.emittedFrom,
+      staker: a[0].data.staker,
+      chainId: a[0].chainId,
+      transactionHash: a[0].transactionHash,
+      logIndex: a[0].logIndex,
+    }),
+  })
+  async processTokensStaked(
+    event: BlockchainEvent<{
+      emittedFrom: string;
+      staker: string;
+      amount: string;
+      newVotingPower: string;
+      newAccruedPoints: string;
+    }>,
+    commitInbox: () => Promise<void>,
+  ) {
+    setSpanAttributes({
+      wallet: event.data.staker,
+      chainId: String(event.chainId),
+      transactionHash: event.transactionHash,
+    });
+    await mongoose.connection.transaction(async () => {
+      await this.stakingHistoryRepository.create({
+        staker: event.data.staker,
+        type: 'stake',
+        amount: event.data.amount,
+        newVotingPower: event.data.newVotingPower,
+        chainId: String(event.chainId),
+        transactionHash: event.transactionHash,
+        logIndex: event.logIndex,
+        blockNumber: event.blockNumber,
+      });
+
+      // The event carries the post-event state of the contract: accruedPoints
+      // after the period was closed, and the stake it now stands on. Both are
+      // written absolutely, so a redelivery cannot double-count the period.
+      await this.daoUserRepository.setPointsState(
+        event.data.staker,
+        String(event.chainId),
+        event.data.newAccruedPoints,
+        event.timestamp,
+      );
+
+      // The event carries the full post-event stake, so mirror it as-is instead
+      // of accumulating deltas; events arrive strictly in chain order.
+      await this.daoUserRepository.setStakedAmount(
+        event.data.staker,
+        String(event.chainId),
+        event.data.newVotingPower,
+      );
+
+      await commitInbox();
+    });
+  }
+
+  /**
+   * Process DaoStaking_TokensUnstaked event.
+   * Writes the operation to the history and mirrors the absolute stake amount.
+   */
+  @TraceDecorator()
+  @MetricsDecorator()
+  @LogDecorator({
+    args: (a) => ({
+      emittedFrom: a[0].data.emittedFrom,
+      staker: a[0].data.staker,
+      chainId: a[0].chainId,
+      transactionHash: a[0].transactionHash,
+      logIndex: a[0].logIndex,
+    }),
+  })
+  async processTokensUnstaked(
+    event: BlockchainEvent<{
+      emittedFrom: string;
+      staker: string;
+      amount: string;
+      newVotingPower: string;
+      newAccruedPoints: string;
+    }>,
+    commitInbox: () => Promise<void>,
+  ) {
+    setSpanAttributes({
+      wallet: event.data.staker,
+      chainId: String(event.chainId),
+      transactionHash: event.transactionHash,
+    });
+    await mongoose.connection.transaction(async () => {
+      await this.stakingHistoryRepository.create({
+        staker: event.data.staker,
+        type: 'unstake',
+        amount: event.data.amount,
+        newVotingPower: event.data.newVotingPower,
+        chainId: String(event.chainId),
+        transactionHash: event.transactionHash,
+        logIndex: event.logIndex,
+        blockNumber: event.blockNumber,
+      });
+
+      // Same absolute write as on stake: the contract already closed the period.
+      await this.daoUserRepository.setPointsState(
+        event.data.staker,
+        String(event.chainId),
+        event.data.newAccruedPoints,
+        event.timestamp,
+      );
+
+      await this.daoUserRepository.setStakedAmount(
+        event.data.staker,
+        String(event.chainId),
+        event.data.newVotingPower,
+      );
+
+      await commitInbox();
+    });
+  }
+
+  /**
+   * Process DaoStaking_TokensLocked event.
+   * Governance locks the voter's stake until the proposal end; the event carries
+   * the resulting voting lock timestamp, which is the max of all prior locks.
+   */
+  @TraceDecorator()
+  @MetricsDecorator()
+  @LogDecorator({
+    args: (a) => ({
+      emittedFrom: a[0].data.emittedFrom,
+      user: a[0].data.user,
+      chainId: a[0].chainId,
+      transactionHash: a[0].transactionHash,
+      logIndex: a[0].logIndex,
+    }),
+  })
+  async processTokensLocked(
+    event: BlockchainEvent<{
+      emittedFrom: string;
+      user: string;
+      unlockTimestamp: string;
+    }>,
+    commitInbox: () => Promise<void>,
+  ) {
+    setSpanAttributes({
+      wallet: event.data.user,
+      chainId: String(event.chainId),
+      transactionHash: event.transactionHash,
+    });
+    await mongoose.connection.transaction(async () => {
+      await this.daoUserRepository.setStakingLockTimestamp(
+        event.data.user,
+        String(event.chainId),
+        Number(event.data.unlockTimestamp),
+      );
+      await commitInbox();
+    });
+  }
+
+  /**
+   * Process Governance_ProposalCreated event.
    */
   @TraceDecorator()
   @MetricsDecorator()
@@ -82,13 +320,14 @@ export class DaoService {
         chainId: String(event.chainId),
         transactionHash: event.transactionHash,
         logIndex: event.logIndex,
+        blockNumber: event.blockNumber,
       });
       await commitInbox();
     });
   }
 
   /**
-   * Process Governance_ProposalExecuted event
+   * Process Governance_ProposalExecuted event.
    */
   @TraceDecorator()
   @MetricsDecorator()
@@ -110,21 +349,18 @@ export class DaoService {
     commitInbox: () => Promise<void>,
   ) {
     setSpanAttributes({
-      wallet: event.data.executor,
       proposalId: event.data.proposalId,
       chainId: String(event.chainId),
       transactionHash: event.transactionHash,
     });
     await mongoose.connection.transaction(async () => {
-      await this.proposalRepository.updateState(event.data.proposalId, 'executed', {
-        executor: event.data.executor,
-      });
+      await this.proposalRepository.setExecuted(String(event.chainId), event.data.proposalId);
       await commitInbox();
     });
   }
 
   /**
-   * Process Governance_ProposalCancelled event
+   * Process Governance_ProposalCancelled event.
    */
   @TraceDecorator()
   @MetricsDecorator()
@@ -146,21 +382,18 @@ export class DaoService {
     commitInbox: () => Promise<void>,
   ) {
     setSpanAttributes({
-      wallet: event.data.canceller,
       proposalId: event.data.proposalId,
       chainId: String(event.chainId),
       transactionHash: event.transactionHash,
     });
     await mongoose.connection.transaction(async () => {
-      await this.proposalRepository.updateState(event.data.proposalId, 'canceled', {
-        canceller: event.data.canceller,
-      });
+      await this.proposalRepository.setCancelled(String(event.chainId), event.data.proposalId);
       await commitInbox();
     });
   }
 
   /**
-   * Process Governance_VoteCast event
+   * Process Governance_VoteCast event.
    */
   @TraceDecorator()
   @MetricsDecorator()
@@ -185,73 +418,18 @@ export class DaoService {
     commitInbox: () => Promise<void>,
   ) {
     setSpanAttributes({
-      voter: event.data.voter,
+      wallet: event.data.voter,
       proposalId: event.data.proposalId,
       chainId: String(event.chainId),
       transactionHash: event.transactionHash,
     });
     await mongoose.connection.transaction(async () => {
-      await this.voteRepository.create({
+      await this.proposalVoteRepository.create({
         proposalId: event.data.proposalId,
-        chainId: String(event.chainId),
-        governanceAddress: event.data.emittedFrom,
-        voterWallet: event.data.voter,
+        voter: event.data.voter,
         support: event.data.support,
         weight: event.data.weight,
         reason: event.data.reason,
-        transactionHash: event.transactionHash,
-        logIndex: event.logIndex,
-        blockNumber: event.blockNumber,
-      });
-      await commitInbox();
-    });
-  }
-
-  /**
-   * Process DaoStaking_TokensStaked event
-   */
-  @TraceDecorator()
-  @MetricsDecorator()
-  @LogDecorator({
-    args: (a) => ({
-      emittedFrom: a[0].data.emittedFrom,
-      staker: a[0].data.staker,
-      chainId: a[0].chainId,
-      transactionHash: a[0].transactionHash,
-      logIndex: a[0].logIndex,
-    }),
-  })
-  async processTokensStaked(
-    event: BlockchainEvent<{
-      emittedFrom: string;
-      staker: string;
-      amount: string;
-      newVotingPower: string;
-    }>,
-    commitInbox: () => Promise<void>,
-  ) {
-    setSpanAttributes({
-      wallet: event.data.staker,
-      chainId: String(event.chainId),
-      transactionHash: event.transactionHash,
-    });
-    await mongoose.connection.transaction(async () => {
-      // The event carries the full post-event stake (= on-chain stakedAmount,
-      // rewards reinvested), so mirror the amount as-is instead of accumulating
-      // deltas; events arrive strictly in chain order.
-      await this.stakingRepository.setAmount(
-        event.data.staker,
-        String(event.chainId),
-        event.data.newVotingPower,
-        event.timestamp,
-      );
-
-      // Record staking history
-      await this.stakingHistoryRepository.create({
-        staker: event.data.staker,
-        amount: event.data.amount,
-        rewards: '0',
-        operation: 'staked',
         chainId: String(event.chainId),
         transactionHash: event.transactionHash,
         logIndex: event.logIndex,
@@ -262,102 +440,7 @@ export class DaoService {
   }
 
   /**
-   * Process DaoStaking_TokensUnstaked event
-   */
-  @TraceDecorator()
-  @MetricsDecorator()
-  @LogDecorator({
-    args: (a) => ({
-      emittedFrom: a[0].data.emittedFrom,
-      staker: a[0].data.staker,
-      chainId: a[0].chainId,
-      transactionHash: a[0].transactionHash,
-      logIndex: a[0].logIndex,
-    }),
-  })
-  async processTokensUnstaked(
-    event: BlockchainEvent<{
-      emittedFrom: string;
-      staker: string;
-      amount: string;
-      rewardsReceived: string;
-      newVotingPower: string;
-    }>,
-    commitInbox: () => Promise<void>,
-  ) {
-    setSpanAttributes({
-      wallet: event.data.staker,
-      chainId: String(event.chainId),
-      transactionHash: event.transactionHash,
-    });
-    await mongoose.connection.transaction(async () => {
-      // Mirror the absolute stake amount from the event. A partial unstake
-      // reinvests the remainder and resets the contract stakingTimestamp, so
-      // lastStakeTimestamp moves with it; a full exit leaves it untouched.
-      const newVotingPower = String(event.data.newVotingPower);
-      await this.stakingRepository.setAmount(
-        event.data.staker,
-        String(event.chainId),
-        newVotingPower,
-        BigInt(newVotingPower) === 0n ? undefined : event.timestamp,
-      );
-
-      // Record staking history
-      await this.stakingHistoryRepository.create({
-        staker: event.data.staker,
-        amount: event.data.amount,
-        rewards: event.data.rewardsReceived,
-        operation: 'unstaked',
-        chainId: String(event.chainId),
-        transactionHash: event.transactionHash,
-        logIndex: event.logIndex,
-        blockNumber: event.blockNumber,
-      });
-      await commitInbox();
-    });
-  }
-
-  /**
-   * Process DaoStaking_TokensLocked event
-   */
-  @TraceDecorator()
-  @MetricsDecorator()
-  @LogDecorator({
-    args: (a) => ({
-      emittedFrom: a[0].data.emittedFrom,
-      user: a[0].data.user,
-      chainId: a[0].chainId,
-      transactionHash: a[0].transactionHash,
-      logIndex: a[0].logIndex,
-    }),
-  })
-  async processTokensLocked(
-    event: BlockchainEvent<{
-      emittedFrom: string;
-      user: string;
-      unlockTimestamp: string;
-    }>,
-    commitInbox: () => Promise<void>,
-  ) {
-    setSpanAttributes({
-      wallet: event.data.user,
-      chainId: String(event.chainId),
-      transactionHash: event.transactionHash,
-    });
-    await mongoose.connection.transaction(async () => {
-      // Governance locks the voter's stake until the proposal end; the event
-      // carries the resulting votingLockTimestamp (the max of all prior locks).
-      await this.stakingRepository.setUnlockTimestamp(
-        event.data.user,
-        String(event.chainId),
-        Number(event.data.unlockTimestamp),
-      );
-      await commitInbox();
-    });
-  }
-
-  /**
-   * Process Timelock_TransactionQueued event
+   * Process Timelock_TransactionQueued event.
    */
   @TraceDecorator()
   @MetricsDecorator()
@@ -386,21 +469,20 @@ export class DaoService {
     });
     await mongoose.connection.transaction(async () => {
       await this.timelockTaskRepository.create({
-        txHash: event.data.txHash,
         target: event.data.target,
         data: event.data.data,
         eta: Number(event.data.eta),
         chainId: String(event.chainId),
-        transactionHash: event.transactionHash,
-        logIndex: event.logIndex,
-        blockNumber: event.blockNumber,
+        creationTx: event.transactionHash,
+        creationBlockNumber: event.blockNumber,
+        creationLogIndex: event.logIndex,
       });
       await commitInbox();
     });
   }
 
   /**
-   * Process Timelock_TransactionExecuted event
+   * Process Timelock_TransactionExecuted event.
    */
   @TraceDecorator()
   @MetricsDecorator()
@@ -428,13 +510,21 @@ export class DaoService {
       transactionHash: event.transactionHash,
     });
     await mongoose.connection.transaction(async () => {
-      await this.timelockTaskRepository.updateExecuted(String(event.chainId), event.data.txHash, true);
+      await this.timelockTaskRepository.setExecuted(
+        String(event.chainId),
+        event.data.target,
+        event.data.data,
+        Number(event.data.eta),
+        event.transactionHash,
+        event.blockNumber,
+        event.logIndex,
+      );
       await commitInbox();
     });
   }
 
   /**
-   * Process Timelock_TransactionCancelled event
+   * Process Timelock_TransactionCancelled event.
    */
   @TraceDecorator()
   @MetricsDecorator()
@@ -462,15 +552,21 @@ export class DaoService {
       transactionHash: event.transactionHash,
     });
     await mongoose.connection.transaction(async () => {
-      // Mirror the chain: the timelock deletes the transaction from
-      // queuedTransactions, so the task must stop counting as pending.
-      await this.timelockTaskRepository.updateCancelled(String(event.chainId), event.data.txHash);
+      await this.timelockTaskRepository.setCancelled(
+        String(event.chainId),
+        event.data.target,
+        event.data.data,
+        Number(event.data.eta),
+        event.transactionHash,
+        event.blockNumber,
+        event.logIndex,
+      );
       await commitInbox();
     });
   }
 
   /**
-   * Process Treasury_Withdrawal event
+   * Process Treasury_Withdrawal event.
    */
   @TraceDecorator()
   @MetricsDecorator()
@@ -498,19 +594,253 @@ export class DaoService {
       transactionHash: event.transactionHash,
     });
     await mongoose.connection.transaction(async () => {
-      await this.treasuryWithdrawRepository.create({
-        recipient: event.data.to,
+      await this.treasuryWithdrawalHistoryRepository.create({
+        to: event.data.to,
         token: event.data.token,
         amount: event.data.amount,
         chainId: String(event.chainId),
         transactionHash: event.transactionHash,
         logIndex: event.logIndex,
+        blockNumber: event.blockNumber,
       });
       await commitInbox();
     });
   }
 
+  /**
+   * Process Treasury_RoundOpened event.
+   */
+  @TraceDecorator()
+  @MetricsDecorator()
+  @LogDecorator({
+    args: (a) => ({
+      emittedFrom: a[0].data.emittedFrom,
+      roundId: a[0].data.roundId,
+      chainId: a[0].chainId,
+      transactionHash: a[0].transactionHash,
+      logIndex: a[0].logIndex,
+    }),
+  })
+  async processRoundOpened(
+    event: BlockchainEvent<{
+      emittedFrom: string;
+      roundId: string;
+      token: string;
+      totalTokenAmount: string;
+      totalPointsAmount: string;
+      deadline: string;
+    }>,
+    commitInbox: () => Promise<void>,
+  ) {
+    setSpanAttributes({
+      roundId: event.data.roundId,
+      chainId: String(event.chainId),
+      transactionHash: event.transactionHash,
+    });
+    await mongoose.connection.transaction(async () => {
+      await this.treasuryRewardsRoundRepository.create({
+        roundId: event.data.roundId,
+        token: event.data.token,
+        totalTokenAmount: event.data.totalTokenAmount,
+        totalPointsAmount: event.data.totalPointsAmount,
+        deadline: Number(event.data.deadline),
+        chainId: String(event.chainId),
+        transactionHash: event.transactionHash,
+        logIndex: event.logIndex,
+        blockNumber: event.blockNumber,
+      });
+      await commitInbox();
+    });
+  }
+
+  /**
+   * Process Treasury_RoundClaimed event.
+   * Writes the claim to the history and moves the round's burned points counter.
+   */
+  @TraceDecorator()
+  @MetricsDecorator()
+  @LogDecorator({
+    args: (a) => ({
+      emittedFrom: a[0].data.emittedFrom,
+      roundId: a[0].data.roundId,
+      user: a[0].data.user,
+      chainId: a[0].chainId,
+      transactionHash: a[0].transactionHash,
+      logIndex: a[0].logIndex,
+    }),
+  })
+  async processRoundClaimed(
+    event: BlockchainEvent<{
+      emittedFrom: string;
+      roundId: string;
+      user: string;
+      token: string;
+      burned: string;
+      paid: string;
+    }>,
+    commitInbox: () => Promise<void>,
+  ) {
+    setSpanAttributes({
+      wallet: event.data.user,
+      roundId: event.data.roundId,
+      chainId: String(event.chainId),
+      transactionHash: event.transactionHash,
+    });
+    await mongoose.connection.transaction(async () => {
+      await this.treasuryRewardsRoundClaimRepository.create({
+        roundId: event.data.roundId,
+        user: event.data.user,
+        token: event.data.token,
+        burned: event.data.burned,
+        paid: event.data.paid,
+        chainId: String(event.chainId),
+        transactionHash: event.transactionHash,
+        logIndex: event.logIndex,
+        blockNumber: event.blockNumber,
+      });
+
+      await this.treasuryRewardsRoundRepository.incrementBurnedPoints(
+        String(event.chainId),
+        event.data.roundId,
+        event.data.burned,
+      );
+
+      // The round counter is per round; the wallet's own burned total lives on the
+      // user row, so a claim has to grow both.
+      await this.daoUserRepository.addBurnedPoints(
+        event.data.user,
+        String(event.chainId),
+        event.data.burned,
+      );
+
+      await commitInbox();
+    });
+  }
+
+  /**
+   * Process Treasury_RoundStopped event.
+   */
+  @TraceDecorator()
+  @MetricsDecorator()
+  @LogDecorator({
+    args: (a) => ({
+      emittedFrom: a[0].data.emittedFrom,
+      roundId: a[0].data.roundId,
+      chainId: a[0].chainId,
+      transactionHash: a[0].transactionHash,
+      logIndex: a[0].logIndex,
+    }),
+  })
+  async processRoundStopped(
+    event: BlockchainEvent<{
+      emittedFrom: string;
+      roundId: string;
+      burnedPointsAmount: string;
+      burnedTokenAmount: string;
+      stoppedAt: string;
+    }>,
+    commitInbox: () => Promise<void>,
+  ) {
+    setSpanAttributes({
+      roundId: event.data.roundId,
+      chainId: String(event.chainId),
+      transactionHash: event.transactionHash,
+    });
+    await mongoose.connection.transaction(async () => {
+      await this.treasuryRewardsRoundRepository.setStoped(
+        String(event.chainId),
+        event.data.roundId,
+      );
+      await commitInbox();
+    });
+  }
+
   // Mapping methods
+  private mapDaoUser(daoUser: IDaoUserEntity) {
+    const accruedPoints = daoUser.accruedPoints?.toString() ?? '0';
+    const burnedPoints = daoUser.burnedPoints?.toString() ?? '0';
+    const currentPoints = this.nowStakePoints(daoUser);
+    const totalPoints = (BigInt(accruedPoints) + BigInt(currentPoints)).toString();
+    const availablePoints = (BigInt(totalPoints) - BigInt(burnedPoints)).toString();
+
+    return {
+      id: daoUser._id.toString(),
+      user: daoUser.user,
+      platformTokenBalance: daoUser.platformTokenBalance?.toString() ?? '0',
+      platformTokenStakedAmount: daoUser.platformTokenStakedAmount?.toString() ?? '0',
+      stakingLockTimestamp: daoUser.stakingLockTimestamp,
+      // Raw columns. nowStakeTime is the input for currentPoints and stays in the
+      // schema rather than the response, since it is a start marker, not a balance.
+      accruedPoints,
+      burnedPoints,
+      // Derived on every read, never stored.
+      currentPoints,
+      totalPoints,
+      availablePoints,
+      votingPower: this.votingPower(daoUser),
+      chainId: daoUser.chainId,
+      createdAt: daoUser.createdAt,
+      updatedAt: daoUser.updatedAt,
+    };
+  }
+
+  /**
+   * stakedAmount * (now - nowStakeTime) / 365 days, matching DaoStaking.getNowStakePoints.
+   * Uses wall clock time: the row is read off-chain and there is no block to read
+   * a timestamp from at this layer.
+   */
+  private nowStakePoints(daoUser: IDaoUserEntity): string {
+    const staked = BigInt(daoUser.platformTokenStakedAmount?.toString() ?? '0');
+    const now = BigInt(Math.floor(Date.now() / 1000));
+    const startedAt = BigInt(daoUser.nowStakeTime ?? 0);
+
+    if (staked === 0n || now <= startedAt) return '0';
+
+    return ((staked * (now - startedAt)) / POINTS_YEAR_SECONDS).toString();
+  }
+
+  /**
+   * DaoStaking.getVotingPower returns stakedAmount[user] verbatim, so today this is
+   * an alias of platformTokenStakedAmount. Exposed as its own field because it is
+   * the value governance actually reads, and the contract may stop making it a
+   * straight alias.
+   */
+  private votingPower(daoUser: IDaoUserEntity): string {
+    return daoUser.platformTokenStakedAmount?.toString() ?? '0';
+  }
+
+  private mapPlatformTokenTransfer(transfer: IPlatformTokenTransferEntity) {
+    return {
+      id: transfer._id.toString(),
+      from: transfer.from,
+      to: transfer.to,
+      tokenAddress: transfer.tokenAddress,
+      amount: transfer.amount?.toString() ?? '0',
+      chainId: transfer.chainId,
+      transactionHash: transfer.transactionHash,
+      logIndex: transfer.logIndex,
+      blockNumber: transfer.blockNumber,
+      createdAt: transfer.createdAt,
+      updatedAt: transfer.updatedAt,
+    };
+  }
+
+  private mapStakingHistory(history: IStakingHistoryEntity) {
+    return {
+      id: history._id.toString(),
+      staker: history.staker,
+      type: history.type,
+      amount: history.amount?.toString() ?? '0',
+      newVotingPower: history.newVotingPower?.toString() ?? '0',
+      chainId: history.chainId,
+      transactionHash: history.transactionHash,
+      logIndex: history.logIndex,
+      blockNumber: history.blockNumber,
+      createdAt: history.createdAt,
+      updatedAt: history.updatedAt,
+    };
+  }
+
   private mapProposal(proposal: IProposalEntity) {
     return {
       id: proposal._id.toString(),
@@ -521,27 +851,26 @@ export class DaoService {
       description: proposal.description,
       creationTime: proposal.creationTime,
       endTime: proposal.endTime,
-      state: proposal.state ?? undefined,
-      executor: proposal.executor ?? undefined,
-      canceller: proposal.canceller ?? undefined,
+      executed: proposal.executed,
+      cancelled: proposal.cancelled,
       chainId: proposal.chainId,
       transactionHash: proposal.transactionHash,
       logIndex: proposal.logIndex,
+      blockNumber: proposal.blockNumber,
       createdAt: proposal.createdAt,
       updatedAt: proposal.updatedAt,
     };
   }
 
-  private mapVote(vote: IVoteEntity) {
+  private mapProposalVote(vote: IProposalVoteEntity) {
     return {
       id: vote._id.toString(),
       proposalId: vote.proposalId,
-      chainId: vote.chainId,
-      governanceAddress: vote.governanceAddress,
-      voterWallet: vote.voterWallet,
+      voter: vote.voter,
       support: vote.support,
-      weight: vote.weight.toString(),
+      weight: vote.weight?.toString() ?? '0',
       reason: vote.reason,
+      chainId: vote.chainId,
       transactionHash: vote.transactionHash,
       logIndex: vote.logIndex,
       blockNumber: vote.blockNumber,
@@ -550,109 +879,124 @@ export class DaoService {
     };
   }
 
-  private mapStakingHistory(stakingHistory: IStakingHistoryEntity) {
+  private mapTimelockTask(task: ITimelockTaskEntity) {
     return {
-      id: stakingHistory._id.toString(),
-      staker: stakingHistory.staker,
-      amount: stakingHistory.amount.toString(),
-      rewards: stakingHistory.rewards?.toString() ?? '0',
-      operation: stakingHistory.operation,
-      chainId: stakingHistory.chainId,
-      transactionHash: stakingHistory.transactionHash,
-      logIndex: stakingHistory.logIndex,
-      blockNumber: stakingHistory.blockNumber,
-      createdAt: stakingHistory.createdAt,
-      updatedAt: stakingHistory.updatedAt,
+      id: task._id.toString(),
+      target: task.target,
+      data: task.data,
+      eta: task.eta,
+      executed: task.executed,
+      cancelled: task.cancelled,
+      chainId: task.chainId,
+      creationTx: task.creationTx,
+      creationBlockNumber: task.creationBlockNumber,
+      creationLogIndex: task.creationLogIndex,
+      executeTx: task.executeTx ?? undefined,
+      executeBlockNumber: task.executeBlockNumber ?? undefined,
+      executeLogIndex: task.executeLogIndex ?? undefined,
+      cancelledTx: task.cancelledTx ?? undefined,
+      cancelledBlockNumber: task.cancelledBlockNumber ?? undefined,
+      cancelledLogIndex: task.cancelledLogIndex ?? undefined,
+      createdAt: task.createdAt,
+      updatedAt: task.updatedAt,
     };
   }
 
-  private mapTimelockTask(timelockTask: ITimelockTaskEntity) {
+  private mapTreasuryWithdrawal(withdrawal: ITreasuryWithdrawalHistoryEntity) {
     return {
-      id: timelockTask._id.toString(),
-      txHash: timelockTask.txHash,
-      target: timelockTask.target,
-      data: timelockTask.data,
-      eta: timelockTask.eta,
-      executed: timelockTask.executed,
-      cancelled: timelockTask.cancelled ?? false,
-      chainId: timelockTask.chainId,
-      transactionHash: timelockTask.transactionHash,
-      logIndex: timelockTask.logIndex,
-      blockNumber: timelockTask.blockNumber,
-      createdAt: timelockTask.createdAt,
-      updatedAt: timelockTask.updatedAt,
+      id: withdrawal._id.toString(),
+      to: withdrawal.to,
+      token: withdrawal.token,
+      isNative: String(withdrawal.token ?? '').toLowerCase() === ZERO_ADDRESS,
+      amount: withdrawal.amount?.toString() ?? '0',
+      chainId: withdrawal.chainId,
+      transactionHash: withdrawal.transactionHash,
+      logIndex: withdrawal.logIndex,
+      blockNumber: withdrawal.blockNumber,
+      createdAt: withdrawal.createdAt,
+      updatedAt: withdrawal.updatedAt,
     };
   }
 
-  private mapTreasuryWithdraw(treasuryWithdraw: ITreasuryWithdrawEntity) {
+  private mapTreasuryRewardsRound(round: ITreasuryRewardsRoundEntity) {
     return {
-      id: treasuryWithdraw._id.toString(),
-      recipient: treasuryWithdraw.recipient,
-      token: treasuryWithdraw.token,
-      isNative: String(treasuryWithdraw.token ?? '').toLowerCase() === '0x0000000000000000000000000000000000000000',
-      amount: treasuryWithdraw.amount.toString(),
-      chainId: treasuryWithdraw.chainId,
-      transactionHash: treasuryWithdraw.transactionHash,
-      logIndex: treasuryWithdraw.logIndex,
-      createdAt: treasuryWithdraw.createdAt,
-      updatedAt: treasuryWithdraw.updatedAt,
+      id: round._id.toString(),
+      roundId: round.roundId,
+      token: round.token,
+      totalTokenAmount: round.totalTokenAmount?.toString() ?? '0',
+      totalPointsAmount: round.totalPointsAmount?.toString() ?? '0',
+      burnedPointsAmount: round.burnedPointsAmount?.toString() ?? '0',
+      deadline: round.deadline,
+      isStoped: round.isStoped,
+      chainId: round.chainId,
+      transactionHash: round.transactionHash,
+      logIndex: round.logIndex,
+      blockNumber: round.blockNumber,
+      createdAt: round.createdAt,
+      updatedAt: round.updatedAt,
     };
   }
 
-  private mapStaking(staking: IStakingEntity) {
+  private mapTreasuryRewardsRoundClaim(claim: ITreasuryRewardsRoundClaimEntity) {
     return {
-      id: staking._id.toString(),
-      staker: staking.staker,
-      amount: staking.amount.toString(),
-      unlockTimestamp: staking.unlockTimestamp ?? 0,
-      lastStakeTimestamp: staking.lastStakeTimestamp,
-      chainId: staking.chainId,
-      createdAt: staking.createdAt,
-      updatedAt: staking.updatedAt,
+      id: claim._id.toString(),
+      roundId: claim.roundId,
+      user: claim.user,
+      token: claim.token,
+      burned: claim.burned?.toString() ?? '0',
+      paid: claim.paid?.toString() ?? '0',
+      chainId: claim.chainId,
+      transactionHash: claim.transactionHash,
+      logIndex: claim.logIndex,
+      blockNumber: claim.blockNumber,
+      createdAt: claim.createdAt,
+      updatedAt: claim.updatedAt,
     };
   }
 
-  /**
-   * Get all proposals with pagination
-   */
+  // Read methods
   @TraceDecorator()
   @MetricsDecorator()
   @LogDecorator({
     args: (a) => ({ limit: a[0].limit, offset: a[0].offset }),
   })
-  async getProposals(params: {
+  async getDaoUsers(params: {
     filter?: Record<string, any>;
     sort?: { [key: string]: SortOrder };
     limit?: number;
     offset?: number;
   }) {
-    const proposals = await this.proposalRepository.findAll(params.filter, params.sort, params.limit, params.offset);
+    const users = await this.daoUserRepository.findAll(
+      params.filter,
+      params.sort,
+      params.limit,
+      params.offset,
+    );
 
-    return proposals.map((proposal) => this.mapProposal(proposal));
+    return users.map((user) => this.mapDaoUser(user));
   }
 
-  /**
-   * Get all votes
-   */
   @TraceDecorator()
   @MetricsDecorator()
   @LogDecorator({
     args: (a) => ({ limit: a[0].limit, offset: a[0].offset }),
   })
-  async getVotes(params: {
+  async getPlatformTokenTransfers(params: {
     filter?: Record<string, any>;
     sort?: { [key: string]: SortOrder };
     limit?: number;
     offset?: number;
   }) {
-    const votes = await this.voteRepository.findAll(params.filter, params.sort, params.limit, params.offset);
+    const transfers = await this.platformTokenTransferRepository.findAll(
+      params.filter,
+      params.sort,
+      params.limit,
+      params.offset,
+    );
 
-    return votes.map((vote) => this.mapVote(vote));
+    return transfers.map((transfer) => this.mapPlatformTokenTransfer(transfer));
   }
 
-  /**
-   * Get staking history
-   */
   @TraceDecorator()
   @MetricsDecorator()
   @LogDecorator({
@@ -664,19 +1008,58 @@ export class DaoService {
     limit?: number;
     offset?: number;
   }) {
-    const stakingHistory = await this.stakingHistoryRepository.findAll(
+    const history = await this.stakingHistoryRepository.findAll(
       params.filter,
       params.sort,
       params.limit,
       params.offset,
     );
 
-    return stakingHistory.map((history) => this.mapStakingHistory(history));
+    return history.map((operation) => this.mapStakingHistory(operation));
   }
 
-  /**
-   * Get timelock tasks
-   */
+  @TraceDecorator()
+  @MetricsDecorator()
+  @LogDecorator({
+    args: (a) => ({ limit: a[0].limit, offset: a[0].offset }),
+  })
+  async getProposals(params: {
+    filter?: Record<string, any>;
+    sort?: { [key: string]: SortOrder };
+    limit?: number;
+    offset?: number;
+  }) {
+    const proposals = await this.proposalRepository.findAll(
+      params.filter,
+      params.sort,
+      params.limit,
+      params.offset,
+    );
+
+    return proposals.map((proposal) => this.mapProposal(proposal));
+  }
+
+  @TraceDecorator()
+  @MetricsDecorator()
+  @LogDecorator({
+    args: (a) => ({ limit: a[0].limit, offset: a[0].offset }),
+  })
+  async getProposalVotes(params: {
+    filter?: Record<string, any>;
+    sort?: { [key: string]: SortOrder };
+    limit?: number;
+    offset?: number;
+  }) {
+    const votes = await this.proposalVoteRepository.findAll(
+      params.filter,
+      params.sort,
+      params.limit,
+      params.offset,
+    );
+
+    return votes.map((vote) => this.mapProposalVote(vote));
+  }
+
   @TraceDecorator()
   @MetricsDecorator()
   @LogDecorator({
@@ -688,19 +1071,16 @@ export class DaoService {
     limit?: number;
     offset?: number;
   }) {
-    const timelockTasks = await this.timelockTaskRepository.findAll(
+    const tasks = await this.timelockTaskRepository.findAll(
       params.filter,
       params.sort,
       params.limit,
       params.offset,
     );
 
-    return timelockTasks.map((task) => this.mapTimelockTask(task));
+    return tasks.map((task) => this.mapTimelockTask(task));
   }
 
-  /**
-   * Get treasury withdrawals
-   */
   @TraceDecorator()
   @MetricsDecorator()
   @LogDecorator({
@@ -712,37 +1092,55 @@ export class DaoService {
     limit?: number;
     offset?: number;
   }) {
-    const treasuryWithdrawals = await this.treasuryWithdrawRepository.findAll(
+    const withdrawals = await this.treasuryWithdrawalHistoryRepository.findAll(
       params.filter,
       params.sort,
       params.limit,
       params.offset,
     );
 
-    return treasuryWithdrawals.map((withdrawal) => this.mapTreasuryWithdraw(withdrawal));
+    return withdrawals.map((withdrawal) => this.mapTreasuryWithdrawal(withdrawal));
   }
 
-  /**
-   * Get staking records
-   */
   @TraceDecorator()
   @MetricsDecorator()
   @LogDecorator({
     args: (a) => ({ limit: a[0].limit, offset: a[0].offset }),
   })
-  async getStaking(params: {
+  async getTreasuryRewardsRounds(params: {
     filter?: Record<string, any>;
     sort?: { [key: string]: SortOrder };
     limit?: number;
     offset?: number;
   }) {
-    const stakingRecords = await this.stakingRepository.findAll(
+    const rounds = await this.treasuryRewardsRoundRepository.findAll(
       params.filter,
       params.sort,
       params.limit,
       params.offset,
     );
 
-    return stakingRecords.map((staking) => this.mapStaking(staking));
+    return rounds.map((round) => this.mapTreasuryRewardsRound(round));
+  }
+
+  @TraceDecorator()
+  @MetricsDecorator()
+  @LogDecorator({
+    args: (a) => ({ limit: a[0].limit, offset: a[0].offset }),
+  })
+  async getTreasuryRewardsRoundClaims(params: {
+    filter?: Record<string, any>;
+    sort?: { [key: string]: SortOrder };
+    limit?: number;
+    offset?: number;
+  }) {
+    const claims = await this.treasuryRewardsRoundClaimRepository.findAll(
+      params.filter,
+      params.sort,
+      params.limit,
+      params.offset,
+    );
+
+    return claims.map((claim) => this.mapTreasuryRewardsRoundClaim(claim));
   }
 }

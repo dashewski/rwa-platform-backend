@@ -26,8 +26,11 @@ export const businessSchema = t.Object({
   image: t.Optional(t.String()),
   imageUrl: t.Optional(t.String()),
   fileId: t.Optional(t.String()),
+  deployerWallet: t.Optional(t.String()),
   approvalSignaturesTaskId: t.Optional(t.String()),
   approvalSignaturesTaskExpired: t.Optional(t.Number()),
+  createRWAFee: t.Optional(t.String()),
+  deployFeeToken: t.Optional(t.String()),
   country: t.Optional(t.String()),
   businessType: t.Optional(businessTypeSchema),
   socials: t.Array(socialLinkSchema),
@@ -75,9 +78,11 @@ export const requestBusinessApprovalSignaturesRequest = t.Object({
   ownerWallet: t.String(),
   deployerWallet: t.String(),
   createRWAFee: t.String(),
+  deployFeeToken: t.String(),
 });
 export const requestBusinessApprovalSignaturesResponse = t.Object({
   taskId: t.String(),
+  fee: t.String(),
 });
 
 /*

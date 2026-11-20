@@ -68,6 +68,12 @@ export function createFakeReferralRepository() {
 
     create: mock(async (data: CreateReferralInput) => insert(data)),
 
+    createIfAbsent: mock(async (userWallet: string, userId: string) => {
+      const existing = findOne((doc) => doc.userWallet === userWallet);
+      if (existing) return existing;
+      return insert({ userWallet, userId });
+    }),
+
     // The real repository resolves null when nothing matches (`.lean()` result or null).
     findByUserWallet: mock(async (userWallet: string) => findOne((doc) => doc.userWallet === userWallet)),
 

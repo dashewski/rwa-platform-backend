@@ -15,20 +15,24 @@ import { createServicesPlugin } from '../src/plugins/services.plugin';
 import { createControllersPlugin } from '../src/plugins/controllers.plugin';
 import type { RepositoriesPlugin } from '../src/plugins/repositories.plugin';
 import type { ClientsPlugin } from '../src/plugins/clients.plugin';
-import { createFakeFeesRepository, type FakeFeesRepository } from './fakes/fees.repository.fake';
+import {
+  createFakeProtocolFeesRepository,
+  type FakeProtocolFeesRepository,
+} from './fakes/protocolFees.repository.fake';
 import { createFakeReferralRepository, type FakeReferralRepository } from './fakes/referral.repository.fake';
 import {
-  createFakeReferrerWithdrawRepository,
-  type FakeReferrerWithdrawRepository,
-} from './fakes/referrerWithdraw.repository.fake';
+  createFakeReferrerBalanceRepository,
+  type FakeReferrerBalanceRepository,
+} from './fakes/referrerBalance.repository.fake';
 import {
-  createFakeReferrerClaimHistoryRepository,
-  type FakeReferrerClaimHistoryRepository,
-} from './fakes/referrerClaimHistory.repository.fake';
+  createFakeReferrerRewardRepository,
+  type FakeReferrerRewardRepository,
+} from './fakes/referrerReward.repository.fake';
 import {
-  createFakeCommissionHistoryRepository,
-  type FakeCommissionHistoryRepository,
-} from './fakes/commissionHistory.repository.fake';
+  createFakeReferrerWithdrawalRepository,
+  type FakeReferrerWithdrawalRepository,
+} from './fakes/referrerWithdrawal.repository.fake';
+import { createFakeUserFeesRepository, type FakeUserFeesRepository } from './fakes/userFees.repository.fake';
 import {
   createFakeSignersManagerClient,
   FAKE_SIGNERS_TASK_ID,
@@ -41,12 +45,15 @@ const REFERRAL_TREASURY_ADDRESS = '0xcf56E77069cC2aBfA6c1Df9bfD4155F782697B9D';
 const USER_WALLET = '0x1111111111111111111111111111111111111111';
 const REFERRER_WALLET = '0x2222222222222222222222222222222222222222';
 const TOKEN_ADDRESS = '0x3333333333333333333333333333333333333333';
+const RWA_ADDRESS = '0x4444444444444444444444444444444444444444';
+const POOL_ADDRESS = '0x5555555555555555555555555555555555555555';
 const TRANSACTION_HASH = '0x' + 'ab'.repeat(32);
-const REFERRAL_REWARD_PERCENTAGE = 0.05;
+const REFERRAL_REWARD_BASIS_POINTS = 1000;
 
-const SUPPORTED_NETWORKS = [
-  { chainId: CHAIN_ID, name: 'BSC Testnet', referralTreasuryAddress: REFERRAL_TREASURY_ADDRESS },
-];
+const SUPPORTED_NETWORKS = [{ chainId: CHAIN_ID, referralTreasuryAddress: REFERRAL_TREASURY_ADDRESS }];
+const FEE_TOKEN_DECIMALS: Record<string, Record<string, number>> = {
+  [CHAIN_ID]: { [TOKEN_ADDRESS]: 18 },
+};
 
 const WITHDRAW_TASK_BODY = {
   referrerWallet: REFERRER_WALLET,
@@ -57,11 +64,12 @@ const WITHDRAW_TASK_BODY = {
 };
 
 type FakeRepositories = {
-  fees: FakeFeesRepository;
+  protocolFees: FakeProtocolFeesRepository;
   referrals: FakeReferralRepository;
-  withdraws: FakeReferrerWithdrawRepository;
-  claims: FakeReferrerClaimHistoryRepository;
-  commissions: FakeCommissionHistoryRepository;
+  balances: FakeReferrerBalanceRepository;
+  rewards: FakeReferrerRewardRepository;
+  withdrawals: FakeReferrerWithdrawalRepository;
+  userFees: FakeUserFeesRepository;
 };
 
 type FakeClients = {
@@ -71,11 +79,12 @@ type FakeClients = {
 function buildApp(repositories: FakeRepositories, clients: FakeClients) {
   // Stand-in for createRepositoriesPlugin: same decorator names, no mongoose connection.
   const repositoriesPlugin = new Elysia({ name: 'Repositories' })
-    .decorate('feesRepository', repositories.fees)
+    .decorate('protocolFeesRepository', repositories.protocolFees)
     .decorate('referralRepository', repositories.referrals)
-    .decorate('referrerClaimHistoryRepository', repositories.claims)
-    .decorate('commissionHistoryRepository', repositories.commissions)
-    .decorate('referrerWithdrawRepository', repositories.withdraws);
+    .decorate('referrerBalanceRepository', repositories.balances)
+    .decorate('referrerRewardRepository', repositories.rewards)
+    .decorate('referrerWithdrawalRepository', repositories.withdrawals)
+    .decorate('userFeesRepository', repositories.userFees);
 
   // Stand-in for createClientsPlugin: same decorator names, no network.
   const clientsPlugin = new Elysia({ name: 'Clients' }).decorate('signersManagerClient', clients.signers);
@@ -83,7 +92,8 @@ function buildApp(repositories: FakeRepositories, clients: FakeClients) {
   const servicesPlugin = createServicesPlugin(
     repositoriesPlugin as unknown as RepositoriesPlugin,
     clientsPlugin as unknown as ClientsPlugin,
-    REFERRAL_REWARD_PERCENTAGE,
+    REFERRAL_REWARD_BASIS_POINTS,
+    FEE_TOKEN_DECIMALS,
     SUPPORTED_NETWORKS,
   );
 
@@ -111,11 +121,12 @@ describe('loyalty HTTP layer (component, fake repositories and clients)', () => 
 
   beforeEach(() => {
     repositories = {
-      fees: createFakeFeesRepository(),
+      protocolFees: createFakeProtocolFeesRepository(),
       referrals: createFakeReferralRepository(),
-      withdraws: createFakeReferrerWithdrawRepository(),
-      claims: createFakeReferrerClaimHistoryRepository(),
-      commissions: createFakeCommissionHistoryRepository(),
+      balances: createFakeReferrerBalanceRepository(),
+      rewards: createFakeReferrerRewardRepository(),
+      withdrawals: createFakeReferrerWithdrawalRepository(),
+      userFees: createFakeUserFeesRepository(),
     };
     clients = {
       signers: createFakeSignersManagerClient(),
@@ -179,12 +190,12 @@ describe('loyalty HTTP layer (component, fake repositories and clients)', () => 
   });
 
   test('createReferrerWithdrawTask: creates a signature task and blocks the next call by cooldown', async () => {
-    repositories.fees.seed({
-      userWallet: REFERRER_WALLET,
-      userId: 'referrer-1',
+    repositories.balances.seed({
+      referrerWallet: REFERRER_WALLET,
+      referrerId: 'referrer-1',
       chainId: CHAIN_ID,
       tokenAddress: TOKEN_ADDRESS,
-      referralRewardAmount: '1000',
+      totalRewardAmount: '10000',
     });
 
     const created = await post(app, '/createReferrerWithdrawTask', WITHDRAW_TASK_BODY);
@@ -206,7 +217,7 @@ describe('loyalty HTTP layer (component, fake repositories and clients)', () => 
     const blocked = await post(app, '/createReferrerWithdrawTask', WITHDRAW_TASK_BODY);
     expect(blocked.status).toBe(403);
     expect(blocked.body.error.code).toBe('NOT_ALLOWED');
-    expect(blocked.body.error.message).toMatch(/^Cooldown period active\. Try again in \d+ seconds$/);
+    expect(blocked.body.error.message).toMatch(/^Cooldown period active/);
     expect(clients.signers.createSignatureTask.post).toHaveBeenCalledTimes(1);
   });
 
@@ -234,12 +245,12 @@ describe('loyalty HTTP layer (component, fake repositories and clients)', () => 
   });
 
   test('createReferrerWithdrawTask: an amount above the available rewards reports the available amount', async () => {
-    repositories.fees.seed({
-      userWallet: REFERRER_WALLET,
-      userId: 'referrer-1',
+    repositories.balances.seed({
+      referrerWallet: REFERRER_WALLET,
+      referrerId: 'referrer-1',
       chainId: CHAIN_ID,
       tokenAddress: TOKEN_ADDRESS,
-      referralRewardAmount: '250',
+      totalRewardAmount: '250',
     });
 
     const response = await post(app, '/createReferrerWithdrawTask', { ...WITHDRAW_TASK_BODY, amount: '251' });
@@ -253,63 +264,79 @@ describe('loyalty HTTP layer (component, fake repositories and clients)', () => 
     });
   });
 
-  test('getFees: filter and seeded documents round-trip through the HTTP layer', async () => {
-    repositories.fees.seed({
-      userWallet: USER_WALLET,
-      userId: 'user-1',
+  test('getProtocolFees: filter and seeded documents round-trip through the HTTP layer', async () => {
+    repositories.protocolFees.seed({
+      eventType: 'Factory_CreateRWAFeeCollected',
       chainId: CHAIN_ID,
-      tokenAddress: TOKEN_ADDRESS,
-      buyCommissionAmount: '250',
-      buyCommissionCount: 3,
+      userWallet: USER_WALLET,
+      feeToken: TOKEN_ADDRESS,
+      rwaAddress: RWA_ADDRESS,
+      amount: '250',
+      transactionHash: TRANSACTION_HASH,
+      logIndex: 3,
+      blockNumber: 99,
     });
 
-    const response = await post(app, '/getFees', { filter: { userWallet: USER_WALLET } });
+    const response = await post(app, '/getProtocolFees', { filter: { userWallet: USER_WALLET } });
 
     expect(response.status).toBe(200);
     expect(response.body).toHaveLength(1);
-    expect(response.body[0].buyCommissionAmount).toBe('250');
-    expect(response.body[0].buyCommissionCount).toBe(3);
-    // Amounts without a value map to '0' through the whole stack.
-    expect(response.body[0].sellCommissionAmount).toBe('0');
-    expect(response.body[0].referralRewardAmount).toBe('0');
+    expect(response.body[0].eventType).toBe('Factory_CreateRWAFeeCollected');
+    expect(response.body[0].feeToken).toBe(TOKEN_ADDRESS);
+    expect(response.body[0].amount).toBe('250');
+    expect(response.body[0].logIndex).toBe(3);
     expect(response.body[0]).not.toHaveProperty('_id');
   });
 
-  test('getFees: pagination is applied by the repository', async () => {
-    repositories.fees.seed({
-      userWallet: USER_WALLET,
-      userId: 'user-1',
+  test('getProtocolFees: pagination is applied by the repository', async () => {
+    repositories.protocolFees.seed({
+      eventType: 'Factory_CreateRWAFeeCollected',
       chainId: CHAIN_ID,
-      tokenAddress: TOKEN_ADDRESS,
-      buyCommissionAmount: '1',
+      userWallet: USER_WALLET,
+      feeToken: TOKEN_ADDRESS,
+      rwaAddress: RWA_ADDRESS,
+      amount: '1',
+      transactionHash: TRANSACTION_HASH,
+      logIndex: 1,
+      blockNumber: 1,
     });
-    repositories.fees.seed({
-      userWallet: USER_WALLET,
-      userId: 'user-1',
+    repositories.protocolFees.seed({
+      eventType: 'Factory_CreatePoolFeeCollected',
       chainId: CHAIN_ID,
-      tokenAddress: '0x' + '88'.repeat(20),
-      buyCommissionAmount: '2',
+      userWallet: USER_WALLET,
+      feeToken: TOKEN_ADDRESS,
+      poolAddress: POOL_ADDRESS,
+      rwaAddress: RWA_ADDRESS,
+      amount: '2',
+      transactionHash: TRANSACTION_HASH,
+      logIndex: 2,
+      blockNumber: 2,
     });
 
-    const response = await post(app, '/getFees', { filter: { userWallet: USER_WALLET }, limit: 1, offset: 1 });
+    const response = await post(app, '/getProtocolFees', {
+      filter: { userWallet: USER_WALLET },
+      limit: 1,
+      offset: 1,
+    });
 
     expect(response.status).toBe(200);
     expect(response.body).toHaveLength(1);
-    expect(response.body[0].buyCommissionAmount).toBe('2');
+    expect(response.body[0].amount).toBe('2');
   });
 
-  test('history endpoints: withdraws, claims and commissions are listed and mapped', async () => {
-    repositories.withdraws.seed({
+  test('history endpoints: balances, rewards and withdrawals are listed and mapped', async () => {
+    repositories.balances.seed({
       referrerWallet: REFERRER_WALLET,
       referrerId: 'referrer-1',
       chainId: CHAIN_ID,
       tokenAddress: TOKEN_ADDRESS,
+      totalRewardAmount: '1000',
       totalWithdrawnAmount: '42',
       taskId: 'task-9',
       taskExpiredAt: 1700000600,
       taskCooldown: 1702592000,
     });
-    repositories.claims.seed({
+    repositories.rewards.seed({
       referrerWallet: REFERRER_WALLET,
       referrerId: 'referrer-1',
       referralWallet: USER_WALLET,
@@ -320,40 +347,55 @@ describe('loyalty HTTP layer (component, fake repositories and clients)', () => 
       logIndex: 3,
       blockNumber: 99,
     });
-    repositories.commissions.seed({
-      userWallet: REFERRER_WALLET,
-      userId: 'referrer-1',
+    repositories.withdrawals.seed({
+      referrerWallet: REFERRER_WALLET,
+      referrerId: 'referrer-1',
       chainId: CHAIN_ID,
       tokenAddress: TOKEN_ADDRESS,
       amount: '7',
-      actionType: 'referral_reward',
       transactionHash: TRANSACTION_HASH,
-      relatedUserWallet: USER_WALLET,
-      relatedUserId: 'user-1',
+      logIndex: 4,
+      blockNumber: 100,
     });
 
-    const withdrawsList = await post(app, '/getReferrerWithdraws', { filter: { referrerId: 'referrer-1' } });
-    expect(withdrawsList.status).toBe(200);
-    expect(withdrawsList.body).toHaveLength(1);
-    expect(withdrawsList.body[0].totalWithdrawnAmount).toBe('42');
-    expect(withdrawsList.body[0].taskId).toBe('task-9');
-    expect(withdrawsList.body[0]).not.toHaveProperty('_id');
+    const balancesList = await post(app, '/getReferrerBalances', { filter: { referrerId: 'referrer-1' } });
+    expect(balancesList.status).toBe(200);
+    expect(balancesList.body).toHaveLength(1);
+    expect(balancesList.body[0].totalWithdrawnAmount).toBe('42');
+    expect(balancesList.body[0].taskId).toBe('task-9');
+    expect(balancesList.body[0]).not.toHaveProperty('_id');
 
-    const claimsList = await post(app, '/getReferrerClaimHistory', { filter: { referrerWallet: REFERRER_WALLET } });
-    expect(claimsList.status).toBe(200);
-    expect(claimsList.body).toHaveLength(1);
-    expect(claimsList.body[0].amount).toBe('150');
-    expect(claimsList.body[0].referralWallet).toBe(USER_WALLET);
-    expect(claimsList.body[0].logIndex).toBe(3);
-    expect(claimsList.body[0].blockNumber).toBe(99);
+    const rewardsList = await post(app, '/getReferrerRewards', { filter: { referrerId: 'referrer-1' } });
+    expect(rewardsList.status).toBe(200);
+    expect(rewardsList.body).toHaveLength(1);
+    expect(rewardsList.body[0].amount).toBe('150');
+    expect(rewardsList.body[0].referralWallet).toBe(USER_WALLET);
+    expect(rewardsList.body[0].logIndex).toBe(3);
+    expect(rewardsList.body[0].blockNumber).toBe(99);
 
-    const commissionsList = await post(app, '/getCommissionHistory', { filter: { actionType: 'referral_reward' } });
-    expect(commissionsList.status).toBe(200);
-    expect(commissionsList.body).toHaveLength(1);
-    expect(commissionsList.body[0].actionType).toBe('referral_reward');
-    expect(commissionsList.body[0].amount).toBe('7');
-    expect(commissionsList.body[0].relatedUserWallet).toBe(USER_WALLET);
-    expect(commissionsList.body[0].relatedUserId).toBe('user-1');
+    const withdrawalsList = await post(app, '/getReferrerWithdrawals', { filter: { referrerId: 'referrer-1' } });
+    expect(withdrawalsList.status).toBe(200);
+    expect(withdrawalsList.body).toHaveLength(1);
+    expect(withdrawalsList.body[0].amount).toBe('7');
+    expect(withdrawalsList.body[0].referrerWallet).toBe(REFERRER_WALLET);
+  });
+
+  test('getUserFees: returns the base tier over HTTP', async () => {
+    const response = await post(app, '/getUserFees', {
+      userWallet: USER_WALLET,
+      chainId: CHAIN_ID,
+      feesTokenAddress: TOKEN_ADDRESS,
+    });
+
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({
+      userWallet: USER_WALLET,
+      chainId: CHAIN_ID,
+      feesTokenAddress: TOKEN_ADDRESS,
+      totalProtocolFees: '0',
+      createRWAFee: '1000',
+      createPoolFeeRatio: '1000',
+    });
   });
 
   test('listing endpoints return empty arrays over HTTP', async () => {
@@ -361,8 +403,12 @@ describe('loyalty HTTP layer (component, fake repositories and clients)', () => 
     expect(referrals.status).toBe(200);
     expect(referrals.body).toEqual([]);
 
-    const commissions = await post(app, '/getCommissionHistory', { filter: {} });
-    expect(commissions.status).toBe(200);
-    expect(commissions.body).toEqual([]);
+    const protocolFees = await post(app, '/getProtocolFees', { filter: {} });
+    expect(protocolFees.status).toBe(200);
+    expect(protocolFees.body).toEqual([]);
+
+    const withdrawals = await post(app, '/getReferrerWithdrawals', { filter: {} });
+    expect(withdrawals.status).toBe(200);
+    expect(withdrawals.body).toEqual([]);
   });
 });

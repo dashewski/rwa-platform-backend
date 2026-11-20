@@ -43,11 +43,26 @@ export const requestPoolApprovalSignatures: MutationResolvers['requestPoolApprov
     ownerType: pool.ownerType,
   });
 
+  const feesResponse = await clients.loyaltyClient.getUserFees.post({
+    userWallet: user.wallet,
+    chainId: pool.chainId,
+    feesTokenAddress: input.feesTokenAddress,
+  });
+
+  if (feesResponse.error) {
+    throw new AppError({
+      message: 'Failed to get user fees',
+      statusCode: 502,
+      code: 'BAD_GATEWAY',
+    });
+  }
+
   const response = await clients.rwaClient.requestPoolApprovalSignatures.post({
     id: input.id,
     ownerWallet,
     deployerWallet: user.wallet,
-    createPoolFeeRatio: input.createPoolFeeRatio,
+    createPoolFeeRatio: feesResponse.data.createPoolFeeRatio,
+    holdToken: input.feesTokenAddress,
   });
 
   if (response.error) {
@@ -62,5 +77,6 @@ export const requestPoolApprovalSignatures: MutationResolvers['requestPoolApprov
 
   return {
     taskId: data.taskId,
+    fee: data.fee,
   };
 };

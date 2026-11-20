@@ -34,6 +34,7 @@ export type Answer = {
 
 export type ApprovalSignaturesResponse = {
   __typename?: 'ApprovalSignaturesResponse';
+  fee: Scalars['String']['output'];
   taskId: Scalars['String']['output'];
 };
 
@@ -75,7 +76,9 @@ export type Business = {
   businessType?: Maybe<Scalars['String']['output']>;
   chainId: Scalars['String']['output'];
   country?: Maybe<Scalars['String']['output']>;
+  createRWAFee?: Maybe<Scalars['String']['output']>;
   createdAt: Scalars['Float']['output'];
+  deployFeeToken?: Maybe<Scalars['String']['output']>;
   description?: Maybe<Scalars['String']['output']>;
   fileId?: Maybe<Scalars['String']['output']>;
   id: Scalars['ID']['output'];
@@ -250,6 +253,24 @@ export type CreateTopicInput = {
   type: ParentTypes;
 };
 
+export type DaoUser = {
+  __typename?: 'DaoUser';
+  accruedPoints: Scalars['String']['output'];
+  availablePoints: Scalars['String']['output'];
+  burnedPoints: Scalars['String']['output'];
+  chainId: Scalars['String']['output'];
+  createdAt: Scalars['Float']['output'];
+  currentPoints: Scalars['String']['output'];
+  id: Scalars['ID']['output'];
+  platformTokenBalance: Scalars['String']['output'];
+  platformTokenStakedAmount: Scalars['String']['output'];
+  stakingLockTimestamp: Scalars['Float']['output'];
+  totalPoints: Scalars['String']['output'];
+  updatedAt: Scalars['Float']['output'];
+  user: Scalars['String']['output'];
+  votingPower: Scalars['String']['output'];
+};
+
 export type Document = {
   __typename?: 'Document';
   createdAt: Scalars['Float']['output'];
@@ -415,27 +436,6 @@ export type FaucetTokenType =
   | 'hold'
   | 'platform';
 
-export type Fees = {
-  __typename?: 'Fees';
-  buyCommissionAmount: Scalars['String']['output'];
-  buyCommissionCount: Scalars['Int']['output'];
-  chainId: Scalars['String']['output'];
-  createdAt: Scalars['Float']['output'];
-  id: Scalars['ID']['output'];
-  poolCreationCommissionAmount: Scalars['String']['output'];
-  poolCreationCommissionCount: Scalars['Int']['output'];
-  referralRewardAmount: Scalars['String']['output'];
-  referralRewardCount: Scalars['Int']['output'];
-  sellCommissionAmount: Scalars['String']['output'];
-  sellCommissionCount: Scalars['Int']['output'];
-  tokenAddress: Scalars['String']['output'];
-  tokenCreationCommissionAmount: Scalars['String']['output'];
-  tokenCreationCommissionCount: Scalars['Int']['output'];
-  updatedAt: Scalars['Float']['output'];
-  userId: Scalars['String']['output'];
-  userWallet: Scalars['String']['output'];
-};
-
 export type FilterInput = {
   filter?: InputMaybe<Scalars['JSON']['input']>;
   limit?: InputMaybe<Scalars['Int']['input']>;
@@ -495,6 +495,13 @@ export type GetCompaniesInput = {
   sort?: InputMaybe<Scalars['JSON']['input']>;
 };
 
+export type GetDaoUsersFilterInput = {
+  filter?: InputMaybe<Scalars['JSON']['input']>;
+  limit?: InputMaybe<Scalars['Int']['input']>;
+  offset?: InputMaybe<Scalars['Int']['input']>;
+  sort?: InputMaybe<Scalars['JSON']['input']>;
+};
+
 export type GetDocumentsFilterInput = {
   filter?: InputMaybe<Scalars['JSON']['input']>;
   limit?: InputMaybe<Scalars['Int']['input']>;
@@ -517,13 +524,6 @@ export type GetFaqAnswersFilterInput = {
 };
 
 export type GetFaqTopicsFilterInput = {
-  filter?: InputMaybe<Scalars['JSON']['input']>;
-  limit?: InputMaybe<Scalars['Int']['input']>;
-  offset?: InputMaybe<Scalars['Int']['input']>;
-  sort?: InputMaybe<Scalars['JSON']['input']>;
-};
-
-export type GetFeesFilterInput = {
   filter?: InputMaybe<Scalars['JSON']['input']>;
   limit?: InputMaybe<Scalars['Int']['input']>;
   offset?: InputMaybe<Scalars['Int']['input']>;
@@ -559,6 +559,13 @@ export type GetOhlcPriceDataInput = {
   startTime: Scalars['Float']['input'];
 };
 
+export type GetPlatformTokenTransfersFilterInput = {
+  filter?: InputMaybe<Scalars['JSON']['input']>;
+  limit?: InputMaybe<Scalars['Int']['input']>;
+  offset?: InputMaybe<Scalars['Int']['input']>;
+  sort?: InputMaybe<Scalars['JSON']['input']>;
+};
+
 export type GetPoolTransactionsInput = {
   filter?: InputMaybe<Scalars['JSON']['input']>;
   limit?: InputMaybe<Scalars['Int']['input']>;
@@ -573,7 +580,21 @@ export type GetPostsFilterInput = {
   sort?: InputMaybe<Scalars['JSON']['input']>;
 };
 
+export type GetProposalVotesFilterInput = {
+  filter?: InputMaybe<Scalars['JSON']['input']>;
+  limit?: InputMaybe<Scalars['Int']['input']>;
+  offset?: InputMaybe<Scalars['Int']['input']>;
+  sort?: InputMaybe<Scalars['JSON']['input']>;
+};
+
 export type GetProposalsFilterInput = {
+  filter?: InputMaybe<Scalars['JSON']['input']>;
+  limit?: InputMaybe<Scalars['Int']['input']>;
+  offset?: InputMaybe<Scalars['Int']['input']>;
+  sort?: InputMaybe<Scalars['JSON']['input']>;
+};
+
+export type GetProtocolFeesFilterInput = {
   filter?: InputMaybe<Scalars['JSON']['input']>;
   limit?: InputMaybe<Scalars['Int']['input']>;
   offset?: InputMaybe<Scalars['Int']['input']>;
@@ -610,14 +631,21 @@ export type GetReferralsFilterInput = {
   sort?: InputMaybe<Scalars['JSON']['input']>;
 };
 
-export type GetReferrerClaimHistoryFilterInput = {
+export type GetReferrerBalancesFilterInput = {
   filter?: InputMaybe<Scalars['JSON']['input']>;
   limit?: InputMaybe<Scalars['Int']['input']>;
   offset?: InputMaybe<Scalars['Int']['input']>;
   sort?: InputMaybe<Scalars['JSON']['input']>;
 };
 
-export type GetReferrerWithdrawsFilterInput = {
+export type GetReferrerRewardsFilterInput = {
+  filter?: InputMaybe<Scalars['JSON']['input']>;
+  limit?: InputMaybe<Scalars['Int']['input']>;
+  offset?: InputMaybe<Scalars['Int']['input']>;
+  sort?: InputMaybe<Scalars['JSON']['input']>;
+};
+
+export type GetReferrerWithdrawalsFilterInput = {
   filter?: InputMaybe<Scalars['JSON']['input']>;
   limit?: InputMaybe<Scalars['Int']['input']>;
   offset?: InputMaybe<Scalars['Int']['input']>;
@@ -626,13 +654,6 @@ export type GetReferrerWithdrawsFilterInput = {
 
 export type GetSignatureTaskInput = {
   taskId: Scalars['String']['input'];
-};
-
-export type GetStakingFilterInput = {
-  filter?: InputMaybe<Scalars['JSON']['input']>;
-  limit?: InputMaybe<Scalars['Int']['input']>;
-  offset?: InputMaybe<Scalars['Int']['input']>;
-  sort?: InputMaybe<Scalars['JSON']['input']>;
 };
 
 export type GetStakingHistoryFilterInput = {
@@ -663,11 +684,31 @@ export type GetTransactionsInput = {
   sort?: InputMaybe<Scalars['JSON']['input']>;
 };
 
-export type GetTreasuryWithdrawsFilterInput = {
+export type GetTreasuryRewardsRoundClaimsFilterInput = {
   filter?: InputMaybe<Scalars['JSON']['input']>;
   limit?: InputMaybe<Scalars['Int']['input']>;
   offset?: InputMaybe<Scalars['Int']['input']>;
   sort?: InputMaybe<Scalars['JSON']['input']>;
+};
+
+export type GetTreasuryRewardsRoundsFilterInput = {
+  filter?: InputMaybe<Scalars['JSON']['input']>;
+  limit?: InputMaybe<Scalars['Int']['input']>;
+  offset?: InputMaybe<Scalars['Int']['input']>;
+  sort?: InputMaybe<Scalars['JSON']['input']>;
+};
+
+export type GetTreasuryWithdrawalsFilterInput = {
+  filter?: InputMaybe<Scalars['JSON']['input']>;
+  limit?: InputMaybe<Scalars['Int']['input']>;
+  offset?: InputMaybe<Scalars['Int']['input']>;
+  sort?: InputMaybe<Scalars['JSON']['input']>;
+};
+
+export type GetUserFeesFilterInput = {
+  chainId: Scalars['String']['input'];
+  feesTokenAddress: Scalars['String']['input'];
+  userWallet: Scalars['String']['input'];
 };
 
 export type GetVolumeDataInput = {
@@ -676,13 +717,6 @@ export type GetVolumeDataInput = {
   limit?: InputMaybe<Scalars['Int']['input']>;
   poolAddress: Scalars['String']['input'];
   startTime: Scalars['Float']['input'];
-};
-
-export type GetVotesFilterInput = {
-  filter?: InputMaybe<Scalars['JSON']['input']>;
-  limit?: InputMaybe<Scalars['Int']['input']>;
-  offset?: InputMaybe<Scalars['Int']['input']>;
-  sort?: InputMaybe<Scalars['JSON']['input']>;
 };
 
 export type GrantPermissionInput = {
@@ -771,7 +805,7 @@ export type Mutation = {
   createPost: Post;
   createQuestion: Question;
   createQuestionAnswer: Question;
-  createReferrerWithdrawTask: ReferrerWithdraw;
+  createReferrerWithdrawTask: ReferrerBalance;
   createTopic: Topic;
   deleteAssistant: IdResponse;
   deleteBlog: Scalars['ID']['output'];
@@ -1185,6 +1219,21 @@ export type Permission = {
   updatedAt: Scalars['Int']['output'];
 };
 
+export type PlatformTokenTransfer = {
+  __typename?: 'PlatformTokenTransfer';
+  amount: Scalars['String']['output'];
+  blockNumber: Scalars['Float']['output'];
+  chainId: Scalars['String']['output'];
+  createdAt: Scalars['Float']['output'];
+  from: Scalars['String']['output'];
+  id: Scalars['ID']['output'];
+  logIndex: Scalars['Float']['output'];
+  to: Scalars['String']['output'];
+  tokenAddress: Scalars['String']['output'];
+  transactionHash: Scalars['String']['output'];
+  updatedAt: Scalars['Float']['output'];
+};
+
 export type Pool = {
   __typename?: 'Pool';
   allowEntryBurn: Scalars['Boolean']['output'];
@@ -1196,6 +1245,7 @@ export type Pool = {
   businessId: Scalars['String']['output'];
   chainId: Scalars['String']['output'];
   completionPeriodExpired?: Maybe<Scalars['Float']['output']>;
+  createPoolFeeRatio?: Maybe<Scalars['String']['output']>;
   createdAt: Scalars['Float']['output'];
   description?: Maybe<Scalars['String']['output']>;
   entryFeePercent?: Maybe<Scalars['String']['output']>;
@@ -1301,22 +1351,55 @@ export type PriceUpdateEvent = {
 
 export type Proposal = {
   __typename?: 'Proposal';
-  canceller?: Maybe<Scalars['String']['output']>;
+  blockNumber: Scalars['Float']['output'];
+  cancelled: Scalars['Boolean']['output'];
   chainId: Scalars['String']['output'];
   createdAt: Scalars['Float']['output'];
   creationTime: Scalars['Float']['output'];
   data: Scalars['String']['output'];
   description: Scalars['String']['output'];
   endTime: Scalars['Float']['output'];
-  executor?: Maybe<Scalars['String']['output']>;
+  executed: Scalars['Boolean']['output'];
   id: Scalars['ID']['output'];
   logIndex: Scalars['Float']['output'];
   proposalId: Scalars['String']['output'];
   proposer: Scalars['String']['output'];
-  state: Scalars['String']['output'];
   target: Scalars['String']['output'];
   transactionHash: Scalars['String']['output'];
   updatedAt: Scalars['Float']['output'];
+};
+
+export type ProposalVote = {
+  __typename?: 'ProposalVote';
+  blockNumber: Scalars['Float']['output'];
+  chainId: Scalars['String']['output'];
+  createdAt: Scalars['Float']['output'];
+  id: Scalars['ID']['output'];
+  logIndex: Scalars['Float']['output'];
+  proposalId: Scalars['String']['output'];
+  reason: Scalars['String']['output'];
+  support: Scalars['Boolean']['output'];
+  transactionHash: Scalars['String']['output'];
+  updatedAt: Scalars['Float']['output'];
+  voter: Scalars['String']['output'];
+  weight: Scalars['String']['output'];
+};
+
+export type ProtocolFees = {
+  __typename?: 'ProtocolFees';
+  amount: Scalars['String']['output'];
+  blockNumber: Scalars['Int']['output'];
+  chainId: Scalars['String']['output'];
+  createdAt: Scalars['Float']['output'];
+  eventType: Scalars['String']['output'];
+  feeToken: Scalars['String']['output'];
+  id: Scalars['ID']['output'];
+  logIndex: Scalars['Int']['output'];
+  poolAddress?: Maybe<Scalars['String']['output']>;
+  rwaAddress: Scalars['String']['output'];
+  transactionHash: Scalars['String']['output'];
+  updatedAt: Scalars['Float']['output'];
+  userWallet: Scalars['String']['output'];
 };
 
 export type Query = {
@@ -1330,6 +1413,7 @@ export type Query = {
   getBusinesses: Array<Business>;
   getCompanies: Array<Company>;
   getCompany: CompanyWithDetails;
+  getDaoUsers: Array<DaoUser>;
   getDocument: Document;
   getDocuments: Array<Document>;
   getEntityReactions: EntityReactionsResponse;
@@ -1339,7 +1423,6 @@ export type Query = {
   getFaqAnswers: Array<FaqAnswer>;
   getFaqTopic: FaqTopic;
   getFaqTopics: Array<FaqTopic>;
-  getFees: Array<Fees>;
   getFolder: Folder;
   getFolders: Array<Folder>;
   getGalleries: Array<Gallery>;
@@ -1350,31 +1433,36 @@ export type Query = {
   getMessage: Message;
   getMessageHistory: Array<Message>;
   getOhlcPriceData: Array<OhlcData>;
+  getPlatformTokenTransfers: Array<PlatformTokenTransfer>;
   getPool: Pool;
   getPoolTransactions: Array<PoolTransaction>;
   getPools: Array<Pool>;
   getPost: Post;
   getPosts: Array<Post>;
+  getProposalVotes: Array<ProposalVote>;
   getProposals: Array<Proposal>;
+  getProtocolFees: Array<ProtocolFees>;
   getQuestion: Question;
   getQuestions: Array<Question>;
   getRawPriceData: Array<PriceData>;
   getReactions: Array<Reaction>;
   getReferrals: Array<Referral>;
-  getReferrerClaimHistory: Array<ReferrerClaimHistory>;
-  getReferrerWithdraws: Array<ReferrerWithdraw>;
+  getReferrerBalances: Array<ReferrerBalance>;
+  getReferrerRewards: Array<ReferrerReward>;
+  getReferrerWithdrawals: Array<ReferrerWithdrawal>;
   getSignatureTask: SignatureTask;
-  getStaking: Array<Staking>;
   getStakingHistory: Array<StakingHistory>;
   getTimelockTasks: Array<TimelockTask>;
   getTopic: Topic;
   getTopics: Array<Topic>;
   getTransactions: Array<Transaction>;
-  getTreasuryWithdraws: Array<TreasuryWithdraw>;
+  getTreasuryRewardsRoundClaims: Array<TreasuryRewardsRoundClaim>;
+  getTreasuryRewardsRounds: Array<TreasuryRewardsRound>;
+  getTreasuryWithdrawals: Array<TreasuryWithdrawal>;
   getUnlockTime: UnlockTimeResponse;
   getUserAssistants: Array<Assistant>;
+  getUserFees: UserFees;
   getVolumeData: Array<VolumeData>;
-  getVotes: Array<Vote>;
 };
 
 
@@ -1415,6 +1503,11 @@ export type QueryGetCompaniesArgs = {
 
 export type QueryGetCompanyArgs = {
   id: Scalars['ID']['input'];
+};
+
+
+export type QueryGetDaoUsersArgs = {
+  input?: InputMaybe<GetDaoUsersFilterInput>;
 };
 
 
@@ -1461,11 +1554,6 @@ export type QueryGetFaqTopicArgs = {
 
 export type QueryGetFaqTopicsArgs = {
   input?: InputMaybe<GetFaqTopicsFilterInput>;
-};
-
-
-export type QueryGetFeesArgs = {
-  input?: InputMaybe<GetFeesFilterInput>;
 };
 
 
@@ -1520,6 +1608,11 @@ export type QueryGetOhlcPriceDataArgs = {
 };
 
 
+export type QueryGetPlatformTokenTransfersArgs = {
+  input?: InputMaybe<GetPlatformTokenTransfersFilterInput>;
+};
+
+
 export type QueryGetPoolArgs = {
   id: Scalars['ID']['input'];
 };
@@ -1545,8 +1638,18 @@ export type QueryGetPostsArgs = {
 };
 
 
+export type QueryGetProposalVotesArgs = {
+  input?: InputMaybe<GetProposalVotesFilterInput>;
+};
+
+
 export type QueryGetProposalsArgs = {
   input?: InputMaybe<GetProposalsFilterInput>;
+};
+
+
+export type QueryGetProtocolFeesArgs = {
+  input?: InputMaybe<GetProtocolFeesFilterInput>;
 };
 
 
@@ -1575,23 +1678,23 @@ export type QueryGetReferralsArgs = {
 };
 
 
-export type QueryGetReferrerClaimHistoryArgs = {
-  input?: InputMaybe<GetReferrerClaimHistoryFilterInput>;
+export type QueryGetReferrerBalancesArgs = {
+  input?: InputMaybe<GetReferrerBalancesFilterInput>;
 };
 
 
-export type QueryGetReferrerWithdrawsArgs = {
-  input?: InputMaybe<GetReferrerWithdrawsFilterInput>;
+export type QueryGetReferrerRewardsArgs = {
+  input?: InputMaybe<GetReferrerRewardsFilterInput>;
+};
+
+
+export type QueryGetReferrerWithdrawalsArgs = {
+  input?: InputMaybe<GetReferrerWithdrawalsFilterInput>;
 };
 
 
 export type QueryGetSignatureTaskArgs = {
   input: GetSignatureTaskInput;
-};
-
-
-export type QueryGetStakingArgs = {
-  input?: InputMaybe<GetStakingFilterInput>;
 };
 
 
@@ -1620,8 +1723,18 @@ export type QueryGetTransactionsArgs = {
 };
 
 
-export type QueryGetTreasuryWithdrawsArgs = {
-  input?: InputMaybe<GetTreasuryWithdrawsFilterInput>;
+export type QueryGetTreasuryRewardsRoundClaimsArgs = {
+  input?: InputMaybe<GetTreasuryRewardsRoundClaimsFilterInput>;
+};
+
+
+export type QueryGetTreasuryRewardsRoundsArgs = {
+  input?: InputMaybe<GetTreasuryRewardsRoundsFilterInput>;
+};
+
+
+export type QueryGetTreasuryWithdrawalsArgs = {
+  input?: InputMaybe<GetTreasuryWithdrawalsFilterInput>;
 };
 
 
@@ -1630,13 +1743,13 @@ export type QueryGetUserAssistantsArgs = {
 };
 
 
-export type QueryGetVolumeDataArgs = {
-  input: GetVolumeDataInput;
+export type QueryGetUserFeesArgs = {
+  input: GetUserFeesFilterInput;
 };
 
 
-export type QueryGetVotesArgs = {
-  input?: InputMaybe<GetVotesFilterInput>;
+export type QueryGetVolumeDataArgs = {
+  input: GetVolumeDataInput;
 };
 
 export type Question = {
@@ -1687,8 +1800,24 @@ export type Referral = {
   userWallet: Scalars['String']['output'];
 };
 
-export type ReferrerClaimHistory = {
-  __typename?: 'ReferrerClaimHistory';
+export type ReferrerBalance = {
+  __typename?: 'ReferrerBalance';
+  chainId: Scalars['String']['output'];
+  createdAt: Scalars['Float']['output'];
+  id: Scalars['ID']['output'];
+  referrerId: Scalars['String']['output'];
+  referrerWallet: Scalars['String']['output'];
+  taskCooldown?: Maybe<Scalars['Float']['output']>;
+  taskExpiredAt?: Maybe<Scalars['Float']['output']>;
+  taskId?: Maybe<Scalars['String']['output']>;
+  tokenAddress: Scalars['String']['output'];
+  totalRewardAmount: Scalars['String']['output'];
+  totalWithdrawnAmount: Scalars['String']['output'];
+  updatedAt: Scalars['Float']['output'];
+};
+
+export type ReferrerReward = {
+  __typename?: 'ReferrerReward';
   amount: Scalars['String']['output'];
   blockNumber: Scalars['Int']['output'];
   chainId: Scalars['String']['output'];
@@ -1703,18 +1832,18 @@ export type ReferrerClaimHistory = {
   updatedAt: Scalars['Float']['output'];
 };
 
-export type ReferrerWithdraw = {
-  __typename?: 'ReferrerWithdraw';
+export type ReferrerWithdrawal = {
+  __typename?: 'ReferrerWithdrawal';
+  amount: Scalars['String']['output'];
+  blockNumber: Scalars['Int']['output'];
   chainId: Scalars['String']['output'];
   createdAt: Scalars['Float']['output'];
   id: Scalars['ID']['output'];
+  logIndex: Scalars['Int']['output'];
   referrerId: Scalars['String']['output'];
   referrerWallet: Scalars['String']['output'];
-  taskCooldown?: Maybe<Scalars['Float']['output']>;
-  taskExpiredAt?: Maybe<Scalars['Float']['output']>;
-  taskId?: Maybe<Scalars['String']['output']>;
   tokenAddress: Scalars['String']['output'];
-  totalWithdrawnAmount: Scalars['String']['output'];
+  transactionHash: Scalars['String']['output'];
   updatedAt: Scalars['Float']['output'];
 };
 
@@ -1728,18 +1857,22 @@ export type RemoveMemberInput = {
 };
 
 export type RequestBusinessApprovalSignaturesInput = {
-  createRWAFee: Scalars['String']['input'];
+  /** @deprecated Ignored: the fee is derived server-side from the loyalty service */
+  createRWAFee?: InputMaybe<Scalars['String']['input']>;
   /** @deprecated Ignored: the deployer wallet is derived server-side from the authenticated user */
   deployerWallet?: InputMaybe<Scalars['String']['input']>;
+  feesTokenAddress: Scalars['String']['input'];
   id: Scalars['ID']['input'];
   /** @deprecated Ignored: the owner wallet is derived server-side from the entity owner */
   ownerWallet?: InputMaybe<Scalars['String']['input']>;
 };
 
 export type RequestPoolApprovalSignaturesInput = {
-  createPoolFeeRatio: Scalars['String']['input'];
+  /** @deprecated Ignored: the fee ratio is derived server-side from the loyalty service */
+  createPoolFeeRatio?: InputMaybe<Scalars['String']['input']>;
   /** @deprecated Ignored: the deployer wallet is derived server-side from the authenticated user */
   deployerWallet?: InputMaybe<Scalars['String']['input']>;
+  feesTokenAddress: Scalars['String']['input'];
   id: Scalars['ID']['input'];
   /** @deprecated Ignored: the owner wallet is derived server-side from the entity owner */
   ownerWallet?: InputMaybe<Scalars['String']['input']>;
@@ -1798,30 +1931,18 @@ export type SortFieldInput = {
   field: Scalars['String']['input'];
 };
 
-export type Staking = {
-  __typename?: 'Staking';
-  amount: Scalars['String']['output'];
-  chainId: Scalars['String']['output'];
-  createdAt: Scalars['Float']['output'];
-  id: Scalars['ID']['output'];
-  lastStakeTimestamp: Scalars['Float']['output'];
-  staker: Scalars['String']['output'];
-  unlockTimestamp: Scalars['Float']['output'];
-  updatedAt: Scalars['Float']['output'];
-};
-
 export type StakingHistory = {
   __typename?: 'StakingHistory';
   amount: Scalars['String']['output'];
-  blockNumber?: Maybe<Scalars['Float']['output']>;
+  blockNumber: Scalars['Float']['output'];
   chainId: Scalars['String']['output'];
   createdAt: Scalars['Float']['output'];
   id: Scalars['ID']['output'];
   logIndex: Scalars['Float']['output'];
-  operation: Scalars['String']['output'];
-  rewards: Scalars['String']['output'];
+  newVotingPower: Scalars['String']['output'];
   staker: Scalars['String']['output'];
   transactionHash: Scalars['String']['output'];
+  type: Scalars['String']['output'];
   updatedAt: Scalars['Float']['output'];
 };
 
@@ -1845,18 +1966,23 @@ export type SubscriptionTransactionUpdatesArgs = {
 
 export type TimelockTask = {
   __typename?: 'TimelockTask';
-  blockNumber?: Maybe<Scalars['Float']['output']>;
   cancelled: Scalars['Boolean']['output'];
+  cancelledBlockNumber?: Maybe<Scalars['Float']['output']>;
+  cancelledLogIndex?: Maybe<Scalars['Float']['output']>;
+  cancelledTx?: Maybe<Scalars['String']['output']>;
   chainId: Scalars['String']['output'];
   createdAt: Scalars['Float']['output'];
+  creationBlockNumber: Scalars['Float']['output'];
+  creationLogIndex: Scalars['Float']['output'];
+  creationTx: Scalars['String']['output'];
   data: Scalars['String']['output'];
   eta: Scalars['Float']['output'];
+  executeBlockNumber?: Maybe<Scalars['Float']['output']>;
+  executeLogIndex?: Maybe<Scalars['Float']['output']>;
+  executeTx?: Maybe<Scalars['String']['output']>;
   executed: Scalars['Boolean']['output'];
   id: Scalars['ID']['output'];
-  logIndex?: Maybe<Scalars['Float']['output']>;
   target: Scalars['String']['output'];
-  transactionHash?: Maybe<Scalars['String']['output']>;
-  txHash: Scalars['String']['output'];
   updatedAt: Scalars['Float']['output'];
 };
 
@@ -1917,15 +2043,50 @@ export type TransactionEvent = {
   userAddress: Scalars['String']['output'];
 };
 
-export type TreasuryWithdraw = {
-  __typename?: 'TreasuryWithdraw';
+export type TreasuryRewardsRound = {
+  __typename?: 'TreasuryRewardsRound';
+  blockNumber: Scalars['Float']['output'];
+  burnedPointsAmount: Scalars['String']['output'];
+  chainId: Scalars['String']['output'];
+  createdAt: Scalars['Float']['output'];
+  deadline: Scalars['Float']['output'];
+  id: Scalars['ID']['output'];
+  isStoped: Scalars['Boolean']['output'];
+  logIndex: Scalars['Float']['output'];
+  roundId: Scalars['String']['output'];
+  token: Scalars['String']['output'];
+  totalPointsAmount: Scalars['String']['output'];
+  totalTokenAmount: Scalars['String']['output'];
+  transactionHash: Scalars['String']['output'];
+  updatedAt: Scalars['Float']['output'];
+};
+
+export type TreasuryRewardsRoundClaim = {
+  __typename?: 'TreasuryRewardsRoundClaim';
+  blockNumber: Scalars['Float']['output'];
+  burned: Scalars['String']['output'];
+  chainId: Scalars['String']['output'];
+  createdAt: Scalars['Float']['output'];
+  id: Scalars['ID']['output'];
+  logIndex: Scalars['Float']['output'];
+  paid: Scalars['String']['output'];
+  roundId: Scalars['String']['output'];
+  token: Scalars['String']['output'];
+  transactionHash: Scalars['String']['output'];
+  updatedAt: Scalars['Float']['output'];
+  user: Scalars['String']['output'];
+};
+
+export type TreasuryWithdrawal = {
+  __typename?: 'TreasuryWithdrawal';
   amount: Scalars['String']['output'];
+  blockNumber: Scalars['Float']['output'];
   chainId: Scalars['String']['output'];
   createdAt: Scalars['Float']['output'];
   id: Scalars['ID']['output'];
   isNative: Scalars['Boolean']['output'];
   logIndex: Scalars['Float']['output'];
-  recipient: Scalars['String']['output'];
+  to: Scalars['String']['output'];
   token: Scalars['String']['output'];
   transactionHash: Scalars['String']['output'];
   updatedAt: Scalars['Float']['output'];
@@ -2066,6 +2227,16 @@ export type UpdateTopicInput = {
   updateData: UpdateTopicDataInput;
 };
 
+export type UserFees = {
+  __typename?: 'UserFees';
+  chainId: Scalars['String']['output'];
+  createPoolFeeRatio: Scalars['String']['output'];
+  createRWAFee: Scalars['String']['output'];
+  feesTokenAddress: Scalars['String']['output'];
+  totalProtocolFees: Scalars['String']['output'];
+  userWallet: Scalars['String']['output'];
+};
+
 export type UserPermission = {
   __typename?: 'UserPermission';
   entity?: Maybe<Scalars['String']['output']>;
@@ -2086,23 +2257,6 @@ export type VolumeData = {
   burnVolume: Scalars['String']['output'];
   mintVolume: Scalars['String']['output'];
   timestamp: Scalars['Float']['output'];
-};
-
-export type Vote = {
-  __typename?: 'Vote';
-  blockNumber: Scalars['Float']['output'];
-  chainId: Scalars['String']['output'];
-  createdAt: Scalars['Float']['output'];
-  governanceAddress: Scalars['String']['output'];
-  id: Scalars['ID']['output'];
-  logIndex: Scalars['Float']['output'];
-  proposalId: Scalars['String']['output'];
-  reason: Scalars['String']['output'];
-  support: Scalars['Boolean']['output'];
-  transactionHash: Scalars['String']['output'];
-  updatedAt: Scalars['Float']['output'];
-  voterWallet: Scalars['String']['output'];
-  weight: Scalars['String']['output'];
 };
 
 export type WithIndex<TObject> = TObject & Record<string, any>;
@@ -2203,6 +2357,7 @@ export type ResolversTypes = ResolversObject<{
   CreateQuestionInput: CreateQuestionInput;
   CreateReferrerWithdrawTaskInput: CreateReferrerWithdrawTaskInput;
   CreateTopicInput: CreateTopicInput;
+  DaoUser: ResolverTypeWrapper<DaoUser>;
   Document: ResolverTypeWrapper<Document>;
   EditBusinessDataInput: EditBusinessDataInput;
   EditBusinessInput: EditBusinessInput;
@@ -2220,7 +2375,6 @@ export type ResolversTypes = ResolversObject<{
   FaqTopic: ResolverTypeWrapper<FaqTopic>;
   FaucetRequest: ResolverTypeWrapper<FaucetRequest>;
   FaucetTokenType: FaucetTokenType;
-  Fees: ResolverTypeWrapper<Fees>;
   FilterInput: FilterInput;
   Float: ResolverTypeWrapper<Scalars['Float']['output']>;
   Folder: ResolverTypeWrapper<Folder>;
@@ -2229,33 +2383,38 @@ export type ResolversTypes = ResolversObject<{
   GetBalancesInput: GetBalancesInput;
   GetBlogsFilterInput: GetBlogsFilterInput;
   GetCompaniesInput: GetCompaniesInput;
+  GetDaoUsersFilterInput: GetDaoUsersFilterInput;
   GetDocumentsFilterInput: GetDocumentsFilterInput;
   GetEvaluationsInput: GetEvaluationsInput;
   GetFaqAnswersFilterInput: GetFaqAnswersFilterInput;
   GetFaqTopicsFilterInput: GetFaqTopicsFilterInput;
-  GetFeesFilterInput: GetFeesFilterInput;
   GetFoldersFilterInput: GetFoldersFilterInput;
   GetGalleriesFilterInput: GetGalleriesFilterInput;
   GetImagesFilterInput: GetImagesFilterInput;
   GetOhlcPriceDataInput: GetOhlcPriceDataInput;
+  GetPlatformTokenTransfersFilterInput: GetPlatformTokenTransfersFilterInput;
   GetPoolTransactionsInput: GetPoolTransactionsInput;
   GetPostsFilterInput: GetPostsFilterInput;
+  GetProposalVotesFilterInput: GetProposalVotesFilterInput;
   GetProposalsFilterInput: GetProposalsFilterInput;
+  GetProtocolFeesFilterInput: GetProtocolFeesFilterInput;
   GetQuestionsFilterInput: GetQuestionsFilterInput;
   GetRawPriceDataInput: GetRawPriceDataInput;
   GetReactionsFilterInput: GetReactionsFilterInput;
   GetReferralsFilterInput: GetReferralsFilterInput;
-  GetReferrerClaimHistoryFilterInput: GetReferrerClaimHistoryFilterInput;
-  GetReferrerWithdrawsFilterInput: GetReferrerWithdrawsFilterInput;
+  GetReferrerBalancesFilterInput: GetReferrerBalancesFilterInput;
+  GetReferrerRewardsFilterInput: GetReferrerRewardsFilterInput;
+  GetReferrerWithdrawalsFilterInput: GetReferrerWithdrawalsFilterInput;
   GetSignatureTaskInput: GetSignatureTaskInput;
-  GetStakingFilterInput: GetStakingFilterInput;
   GetStakingHistoryFilterInput: GetStakingHistoryFilterInput;
   GetTimelockTasksFilterInput: GetTimelockTasksFilterInput;
   GetTopicsFilterInput: GetTopicsFilterInput;
   GetTransactionsInput: GetTransactionsInput;
-  GetTreasuryWithdrawsFilterInput: GetTreasuryWithdrawsFilterInput;
+  GetTreasuryRewardsRoundClaimsFilterInput: GetTreasuryRewardsRoundClaimsFilterInput;
+  GetTreasuryRewardsRoundsFilterInput: GetTreasuryRewardsRoundsFilterInput;
+  GetTreasuryWithdrawalsFilterInput: GetTreasuryWithdrawalsFilterInput;
+  GetUserFeesFilterInput: GetUserFeesFilterInput;
   GetVolumeDataInput: GetVolumeDataInput;
-  GetVotesFilterInput: GetVotesFilterInput;
   GrantPermissionInput: GrantPermissionInput;
   ID: ResolverTypeWrapper<Scalars['ID']['output']>;
   IdResponse: ResolverTypeWrapper<IdResponse>;
@@ -2275,19 +2434,23 @@ export type ResolversTypes = ResolversObject<{
   ParentType: ParentType;
   ParentTypes: ParentTypes;
   Permission: ResolverTypeWrapper<Permission>;
+  PlatformTokenTransfer: ResolverTypeWrapper<PlatformTokenTransfer>;
   Pool: ResolverTypeWrapper<Pool>;
   PoolTransaction: ResolverTypeWrapper<PoolTransaction>;
   Post: ResolverTypeWrapper<Post>;
   PriceData: ResolverTypeWrapper<PriceData>;
   PriceUpdateEvent: ResolverTypeWrapper<PriceUpdateEvent>;
   Proposal: ResolverTypeWrapper<Proposal>;
+  ProposalVote: ResolverTypeWrapper<ProposalVote>;
+  ProtocolFees: ResolverTypeWrapper<ProtocolFees>;
   Query: ResolverTypeWrapper<{}>;
   Question: ResolverTypeWrapper<Question>;
   Reaction: ResolverTypeWrapper<Reaction>;
   ReactionType: ReactionType;
   Referral: ResolverTypeWrapper<Referral>;
-  ReferrerClaimHistory: ResolverTypeWrapper<ReferrerClaimHistory>;
-  ReferrerWithdraw: ResolverTypeWrapper<ReferrerWithdraw>;
+  ReferrerBalance: ResolverTypeWrapper<ReferrerBalance>;
+  ReferrerReward: ResolverTypeWrapper<ReferrerReward>;
+  ReferrerWithdrawal: ResolverTypeWrapper<ReferrerWithdrawal>;
   RegisterReferralInput: RegisterReferralInput;
   RemoveMemberInput: RemoveMemberInput;
   RequestBusinessApprovalSignaturesInput: RequestBusinessApprovalSignaturesInput;
@@ -2301,7 +2464,6 @@ export type ResolversTypes = ResolversObject<{
   SocialLinkInput: SocialLinkInput;
   SortDirection: SortDirection;
   SortFieldInput: SortFieldInput;
-  Staking: ResolverTypeWrapper<Staking>;
   StakingHistory: ResolverTypeWrapper<StakingHistory>;
   String: ResolverTypeWrapper<Scalars['String']['output']>;
   Subscription: ResolverTypeWrapper<{}>;
@@ -2310,7 +2472,9 @@ export type ResolversTypes = ResolversObject<{
   Topic: ResolverTypeWrapper<Topic>;
   Transaction: ResolverTypeWrapper<Transaction>;
   TransactionEvent: ResolverTypeWrapper<TransactionEvent>;
-  TreasuryWithdraw: ResolverTypeWrapper<TreasuryWithdraw>;
+  TreasuryRewardsRound: ResolverTypeWrapper<TreasuryRewardsRound>;
+  TreasuryRewardsRoundClaim: ResolverTypeWrapper<TreasuryRewardsRoundClaim>;
+  TreasuryWithdrawal: ResolverTypeWrapper<TreasuryWithdrawal>;
   UnlockTimeResponse: ResolverTypeWrapper<UnlockTimeResponse>;
   UpdateAssistantInput: UpdateAssistantInput;
   UpdateBlogDataInput: UpdateBlogDataInput;
@@ -2338,10 +2502,10 @@ export type ResolversTypes = ResolversObject<{
   UpdateQuestionTextInput: UpdateQuestionTextInput;
   UpdateTopicDataInput: UpdateTopicDataInput;
   UpdateTopicInput: UpdateTopicInput;
+  UserFees: ResolverTypeWrapper<UserFees>;
   UserPermission: ResolverTypeWrapper<UserPermission>;
   UserWithPermissions: ResolverTypeWrapper<UserWithPermissions>;
   VolumeData: ResolverTypeWrapper<VolumeData>;
-  Vote: ResolverTypeWrapper<Vote>;
 }>;
 
 /** Mapping between all available schema types and the resolvers parents */
@@ -2372,6 +2536,7 @@ export type ResolversParentTypes = ResolversObject<{
   CreateQuestionInput: CreateQuestionInput;
   CreateReferrerWithdrawTaskInput: CreateReferrerWithdrawTaskInput;
   CreateTopicInput: CreateTopicInput;
+  DaoUser: DaoUser;
   Document: Document;
   EditBusinessDataInput: EditBusinessDataInput;
   EditBusinessInput: EditBusinessInput;
@@ -2386,7 +2551,6 @@ export type ResolversParentTypes = ResolversObject<{
   FaqAnswer: FaqAnswer;
   FaqTopic: FaqTopic;
   FaucetRequest: FaucetRequest;
-  Fees: Fees;
   FilterInput: FilterInput;
   Float: Scalars['Float']['output'];
   Folder: Folder;
@@ -2394,33 +2558,38 @@ export type ResolversParentTypes = ResolversObject<{
   GetBalancesInput: GetBalancesInput;
   GetBlogsFilterInput: GetBlogsFilterInput;
   GetCompaniesInput: GetCompaniesInput;
+  GetDaoUsersFilterInput: GetDaoUsersFilterInput;
   GetDocumentsFilterInput: GetDocumentsFilterInput;
   GetEvaluationsInput: GetEvaluationsInput;
   GetFaqAnswersFilterInput: GetFaqAnswersFilterInput;
   GetFaqTopicsFilterInput: GetFaqTopicsFilterInput;
-  GetFeesFilterInput: GetFeesFilterInput;
   GetFoldersFilterInput: GetFoldersFilterInput;
   GetGalleriesFilterInput: GetGalleriesFilterInput;
   GetImagesFilterInput: GetImagesFilterInput;
   GetOhlcPriceDataInput: GetOhlcPriceDataInput;
+  GetPlatformTokenTransfersFilterInput: GetPlatformTokenTransfersFilterInput;
   GetPoolTransactionsInput: GetPoolTransactionsInput;
   GetPostsFilterInput: GetPostsFilterInput;
+  GetProposalVotesFilterInput: GetProposalVotesFilterInput;
   GetProposalsFilterInput: GetProposalsFilterInput;
+  GetProtocolFeesFilterInput: GetProtocolFeesFilterInput;
   GetQuestionsFilterInput: GetQuestionsFilterInput;
   GetRawPriceDataInput: GetRawPriceDataInput;
   GetReactionsFilterInput: GetReactionsFilterInput;
   GetReferralsFilterInput: GetReferralsFilterInput;
-  GetReferrerClaimHistoryFilterInput: GetReferrerClaimHistoryFilterInput;
-  GetReferrerWithdrawsFilterInput: GetReferrerWithdrawsFilterInput;
+  GetReferrerBalancesFilterInput: GetReferrerBalancesFilterInput;
+  GetReferrerRewardsFilterInput: GetReferrerRewardsFilterInput;
+  GetReferrerWithdrawalsFilterInput: GetReferrerWithdrawalsFilterInput;
   GetSignatureTaskInput: GetSignatureTaskInput;
-  GetStakingFilterInput: GetStakingFilterInput;
   GetStakingHistoryFilterInput: GetStakingHistoryFilterInput;
   GetTimelockTasksFilterInput: GetTimelockTasksFilterInput;
   GetTopicsFilterInput: GetTopicsFilterInput;
   GetTransactionsInput: GetTransactionsInput;
-  GetTreasuryWithdrawsFilterInput: GetTreasuryWithdrawsFilterInput;
+  GetTreasuryRewardsRoundClaimsFilterInput: GetTreasuryRewardsRoundClaimsFilterInput;
+  GetTreasuryRewardsRoundsFilterInput: GetTreasuryRewardsRoundsFilterInput;
+  GetTreasuryWithdrawalsFilterInput: GetTreasuryWithdrawalsFilterInput;
+  GetUserFeesFilterInput: GetUserFeesFilterInput;
   GetVolumeDataInput: GetVolumeDataInput;
-  GetVotesFilterInput: GetVotesFilterInput;
   GrantPermissionInput: GrantPermissionInput;
   ID: Scalars['ID']['output'];
   IdResponse: IdResponse;
@@ -2437,18 +2606,22 @@ export type ResolversParentTypes = ResolversObject<{
   OutgoingTrancheInput: OutgoingTrancheInput;
   PaginationInput: PaginationInput;
   Permission: Permission;
+  PlatformTokenTransfer: PlatformTokenTransfer;
   Pool: Pool;
   PoolTransaction: PoolTransaction;
   Post: Post;
   PriceData: PriceData;
   PriceUpdateEvent: PriceUpdateEvent;
   Proposal: Proposal;
+  ProposalVote: ProposalVote;
+  ProtocolFees: ProtocolFees;
   Query: {};
   Question: Question;
   Reaction: Reaction;
   Referral: Referral;
-  ReferrerClaimHistory: ReferrerClaimHistory;
-  ReferrerWithdraw: ReferrerWithdraw;
+  ReferrerBalance: ReferrerBalance;
+  ReferrerReward: ReferrerReward;
+  ReferrerWithdrawal: ReferrerWithdrawal;
   RegisterReferralInput: RegisterReferralInput;
   RemoveMemberInput: RemoveMemberInput;
   RequestBusinessApprovalSignaturesInput: RequestBusinessApprovalSignaturesInput;
@@ -2461,7 +2634,6 @@ export type ResolversParentTypes = ResolversObject<{
   SocialLink: SocialLink;
   SocialLinkInput: SocialLinkInput;
   SortFieldInput: SortFieldInput;
-  Staking: Staking;
   StakingHistory: StakingHistory;
   String: Scalars['String']['output'];
   Subscription: {};
@@ -2470,7 +2642,9 @@ export type ResolversParentTypes = ResolversObject<{
   Topic: Topic;
   Transaction: Transaction;
   TransactionEvent: TransactionEvent;
-  TreasuryWithdraw: TreasuryWithdraw;
+  TreasuryRewardsRound: TreasuryRewardsRound;
+  TreasuryRewardsRoundClaim: TreasuryRewardsRoundClaim;
+  TreasuryWithdrawal: TreasuryWithdrawal;
   UnlockTimeResponse: UnlockTimeResponse;
   UpdateAssistantInput: UpdateAssistantInput;
   UpdateBlogDataInput: UpdateBlogDataInput;
@@ -2498,10 +2672,10 @@ export type ResolversParentTypes = ResolversObject<{
   UpdateQuestionTextInput: UpdateQuestionTextInput;
   UpdateTopicDataInput: UpdateTopicDataInput;
   UpdateTopicInput: UpdateTopicInput;
+  UserFees: UserFees;
   UserPermission: UserPermission;
   UserWithPermissions: UserWithPermissions;
   VolumeData: VolumeData;
-  Vote: Vote;
 }>;
 
 export type AnswerResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['Answer'] = ResolversParentTypes['Answer']> = ResolversObject<{
@@ -2513,6 +2687,7 @@ export type AnswerResolvers<ContextType = GraphQLContext, ParentType extends Res
 }>;
 
 export type ApprovalSignaturesResponseResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['ApprovalSignaturesResponse'] = ResolversParentTypes['ApprovalSignaturesResponse']> = ResolversObject<{
+  fee?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   taskId?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   __isTypeOf?: IsTypeOfResolverFn<ParentType, ContextType>;
 }>;
@@ -2544,7 +2719,9 @@ export type BusinessResolvers<ContextType = GraphQLContext, ParentType extends R
   businessType?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   chainId?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   country?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  createRWAFee?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   createdAt?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  deployFeeToken?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   description?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   fileId?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   id?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;
@@ -2585,6 +2762,24 @@ export type CompanyWithDetailsResolvers<ContextType = GraphQLContext, ParentType
   socials?: Resolver<Array<ResolversTypes['SocialLink']>, ParentType, ContextType>;
   updatedAt?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   users?: Resolver<Array<ResolversTypes['UserWithPermissions']>, ParentType, ContextType>;
+  __isTypeOf?: IsTypeOfResolverFn<ParentType, ContextType>;
+}>;
+
+export type DaoUserResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['DaoUser'] = ResolversParentTypes['DaoUser']> = ResolversObject<{
+  accruedPoints?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  availablePoints?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  burnedPoints?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  chainId?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  createdAt?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  currentPoints?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  id?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;
+  platformTokenBalance?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  platformTokenStakedAmount?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  stakingLockTimestamp?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  totalPoints?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  updatedAt?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  user?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  votingPower?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   __isTypeOf?: IsTypeOfResolverFn<ParentType, ContextType>;
 }>;
 
@@ -2686,27 +2881,6 @@ export type FaucetRequestResolvers<ContextType = GraphQLContext, ParentType exte
   __isTypeOf?: IsTypeOfResolverFn<ParentType, ContextType>;
 }>;
 
-export type FeesResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['Fees'] = ResolversParentTypes['Fees']> = ResolversObject<{
-  buyCommissionAmount?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
-  buyCommissionCount?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
-  chainId?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
-  createdAt?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
-  id?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;
-  poolCreationCommissionAmount?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
-  poolCreationCommissionCount?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
-  referralRewardAmount?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
-  referralRewardCount?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
-  sellCommissionAmount?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
-  sellCommissionCount?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
-  tokenAddress?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
-  tokenCreationCommissionAmount?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
-  tokenCreationCommissionCount?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
-  updatedAt?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
-  userId?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
-  userWallet?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
-  __isTypeOf?: IsTypeOfResolverFn<ParentType, ContextType>;
-}>;
-
 export type FolderResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['Folder'] = ResolversParentTypes['Folder']> = ResolversObject<{
   createdAt?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
   creator?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
@@ -2804,7 +2978,7 @@ export type MutationResolvers<ContextType = GraphQLContext, ParentType extends R
   createPost?: Resolver<ResolversTypes['Post'], ParentType, ContextType, RequireFields<MutationCreatePostArgs, 'input'>>;
   createQuestion?: Resolver<ResolversTypes['Question'], ParentType, ContextType, RequireFields<MutationCreateQuestionArgs, 'input'>>;
   createQuestionAnswer?: Resolver<ResolversTypes['Question'], ParentType, ContextType, RequireFields<MutationCreateQuestionAnswerArgs, 'input'>>;
-  createReferrerWithdrawTask?: Resolver<ResolversTypes['ReferrerWithdraw'], ParentType, ContextType, RequireFields<MutationCreateReferrerWithdrawTaskArgs, 'input'>>;
+  createReferrerWithdrawTask?: Resolver<ResolversTypes['ReferrerBalance'], ParentType, ContextType, RequireFields<MutationCreateReferrerWithdrawTaskArgs, 'input'>>;
   createTopic?: Resolver<ResolversTypes['Topic'], ParentType, ContextType, RequireFields<MutationCreateTopicArgs, 'input'>>;
   deleteAssistant?: Resolver<ResolversTypes['IdResponse'], ParentType, ContextType, RequireFields<MutationDeleteAssistantArgs, 'id'>>;
   deleteBlog?: Resolver<ResolversTypes['ID'], ParentType, ContextType, RequireFields<MutationDeleteBlogArgs, 'id'>>;
@@ -2878,6 +3052,21 @@ export type PermissionResolvers<ContextType = GraphQLContext, ParentType extends
   __isTypeOf?: IsTypeOfResolverFn<ParentType, ContextType>;
 }>;
 
+export type PlatformTokenTransferResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['PlatformTokenTransfer'] = ResolversParentTypes['PlatformTokenTransfer']> = ResolversObject<{
+  amount?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  blockNumber?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  chainId?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  createdAt?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  from?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  id?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;
+  logIndex?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  to?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  tokenAddress?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  transactionHash?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  updatedAt?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  __isTypeOf?: IsTypeOfResolverFn<ParentType, ContextType>;
+}>;
+
 export type PoolResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['Pool'] = ResolversParentTypes['Pool']> = ResolversObject<{
   allowEntryBurn?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
   approvalSignaturesTaskExpired?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
@@ -2888,6 +3077,7 @@ export type PoolResolvers<ContextType = GraphQLContext, ParentType extends Resol
   businessId?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   chainId?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   completionPeriodExpired?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  createPoolFeeRatio?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   createdAt?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
   description?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   entryFeePercent?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
@@ -2993,22 +3183,55 @@ export type PriceUpdateEventResolvers<ContextType = GraphQLContext, ParentType e
 }>;
 
 export type ProposalResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['Proposal'] = ResolversParentTypes['Proposal']> = ResolversObject<{
-  canceller?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  blockNumber?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  cancelled?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
   chainId?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   createdAt?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
   creationTime?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
   data?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   description?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   endTime?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
-  executor?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  executed?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
   id?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;
   logIndex?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
   proposalId?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   proposer?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
-  state?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   target?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   transactionHash?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   updatedAt?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  __isTypeOf?: IsTypeOfResolverFn<ParentType, ContextType>;
+}>;
+
+export type ProposalVoteResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['ProposalVote'] = ResolversParentTypes['ProposalVote']> = ResolversObject<{
+  blockNumber?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  chainId?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  createdAt?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  id?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;
+  logIndex?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  proposalId?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  reason?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  support?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
+  transactionHash?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  updatedAt?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  voter?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  weight?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  __isTypeOf?: IsTypeOfResolverFn<ParentType, ContextType>;
+}>;
+
+export type ProtocolFeesResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['ProtocolFees'] = ResolversParentTypes['ProtocolFees']> = ResolversObject<{
+  amount?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  blockNumber?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  chainId?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  createdAt?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  eventType?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  feeToken?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  id?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;
+  logIndex?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  poolAddress?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  rwaAddress?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  transactionHash?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  updatedAt?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  userWallet?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   __isTypeOf?: IsTypeOfResolverFn<ParentType, ContextType>;
 }>;
 
@@ -3022,6 +3245,7 @@ export type QueryResolvers<ContextType = GraphQLContext, ParentType extends Reso
   getBusinesses?: Resolver<Array<ResolversTypes['Business']>, ParentType, ContextType, RequireFields<QueryGetBusinessesArgs, 'input'>>;
   getCompanies?: Resolver<Array<ResolversTypes['Company']>, ParentType, ContextType, Partial<QueryGetCompaniesArgs>>;
   getCompany?: Resolver<ResolversTypes['CompanyWithDetails'], ParentType, ContextType, RequireFields<QueryGetCompanyArgs, 'id'>>;
+  getDaoUsers?: Resolver<Array<ResolversTypes['DaoUser']>, ParentType, ContextType, Partial<QueryGetDaoUsersArgs>>;
   getDocument?: Resolver<ResolversTypes['Document'], ParentType, ContextType, RequireFields<QueryGetDocumentArgs, 'id'>>;
   getDocuments?: Resolver<Array<ResolversTypes['Document']>, ParentType, ContextType, Partial<QueryGetDocumentsArgs>>;
   getEntityReactions?: Resolver<ResolversTypes['EntityReactionsResponse'], ParentType, ContextType, RequireFields<QueryGetEntityReactionsArgs, 'parentId' | 'parentType'>>;
@@ -3031,7 +3255,6 @@ export type QueryResolvers<ContextType = GraphQLContext, ParentType extends Reso
   getFaqAnswers?: Resolver<Array<ResolversTypes['FaqAnswer']>, ParentType, ContextType, Partial<QueryGetFaqAnswersArgs>>;
   getFaqTopic?: Resolver<ResolversTypes['FaqTopic'], ParentType, ContextType, RequireFields<QueryGetFaqTopicArgs, 'id'>>;
   getFaqTopics?: Resolver<Array<ResolversTypes['FaqTopic']>, ParentType, ContextType, Partial<QueryGetFaqTopicsArgs>>;
-  getFees?: Resolver<Array<ResolversTypes['Fees']>, ParentType, ContextType, Partial<QueryGetFeesArgs>>;
   getFolder?: Resolver<ResolversTypes['Folder'], ParentType, ContextType, RequireFields<QueryGetFolderArgs, 'id'>>;
   getFolders?: Resolver<Array<ResolversTypes['Folder']>, ParentType, ContextType, Partial<QueryGetFoldersArgs>>;
   getGalleries?: Resolver<Array<ResolversTypes['Gallery']>, ParentType, ContextType, Partial<QueryGetGalleriesArgs>>;
@@ -3042,31 +3265,36 @@ export type QueryResolvers<ContextType = GraphQLContext, ParentType extends Reso
   getMessage?: Resolver<ResolversTypes['Message'], ParentType, ContextType, RequireFields<QueryGetMessageArgs, 'id'>>;
   getMessageHistory?: Resolver<Array<ResolversTypes['Message']>, ParentType, ContextType, RequireFields<QueryGetMessageHistoryArgs, 'assistantId'>>;
   getOhlcPriceData?: Resolver<Array<ResolversTypes['OhlcData']>, ParentType, ContextType, RequireFields<QueryGetOhlcPriceDataArgs, 'input'>>;
+  getPlatformTokenTransfers?: Resolver<Array<ResolversTypes['PlatformTokenTransfer']>, ParentType, ContextType, Partial<QueryGetPlatformTokenTransfersArgs>>;
   getPool?: Resolver<ResolversTypes['Pool'], ParentType, ContextType, RequireFields<QueryGetPoolArgs, 'id'>>;
   getPoolTransactions?: Resolver<Array<ResolversTypes['PoolTransaction']>, ParentType, ContextType, RequireFields<QueryGetPoolTransactionsArgs, 'input'>>;
   getPools?: Resolver<Array<ResolversTypes['Pool']>, ParentType, ContextType, RequireFields<QueryGetPoolsArgs, 'input'>>;
   getPost?: Resolver<ResolversTypes['Post'], ParentType, ContextType, RequireFields<QueryGetPostArgs, 'id'>>;
   getPosts?: Resolver<Array<ResolversTypes['Post']>, ParentType, ContextType, Partial<QueryGetPostsArgs>>;
+  getProposalVotes?: Resolver<Array<ResolversTypes['ProposalVote']>, ParentType, ContextType, Partial<QueryGetProposalVotesArgs>>;
   getProposals?: Resolver<Array<ResolversTypes['Proposal']>, ParentType, ContextType, Partial<QueryGetProposalsArgs>>;
+  getProtocolFees?: Resolver<Array<ResolversTypes['ProtocolFees']>, ParentType, ContextType, Partial<QueryGetProtocolFeesArgs>>;
   getQuestion?: Resolver<ResolversTypes['Question'], ParentType, ContextType, RequireFields<QueryGetQuestionArgs, 'id'>>;
   getQuestions?: Resolver<Array<ResolversTypes['Question']>, ParentType, ContextType, Partial<QueryGetQuestionsArgs>>;
   getRawPriceData?: Resolver<Array<ResolversTypes['PriceData']>, ParentType, ContextType, RequireFields<QueryGetRawPriceDataArgs, 'input'>>;
   getReactions?: Resolver<Array<ResolversTypes['Reaction']>, ParentType, ContextType, RequireFields<QueryGetReactionsArgs, 'input'>>;
   getReferrals?: Resolver<Array<ResolversTypes['Referral']>, ParentType, ContextType, Partial<QueryGetReferralsArgs>>;
-  getReferrerClaimHistory?: Resolver<Array<ResolversTypes['ReferrerClaimHistory']>, ParentType, ContextType, Partial<QueryGetReferrerClaimHistoryArgs>>;
-  getReferrerWithdraws?: Resolver<Array<ResolversTypes['ReferrerWithdraw']>, ParentType, ContextType, Partial<QueryGetReferrerWithdrawsArgs>>;
+  getReferrerBalances?: Resolver<Array<ResolversTypes['ReferrerBalance']>, ParentType, ContextType, Partial<QueryGetReferrerBalancesArgs>>;
+  getReferrerRewards?: Resolver<Array<ResolversTypes['ReferrerReward']>, ParentType, ContextType, Partial<QueryGetReferrerRewardsArgs>>;
+  getReferrerWithdrawals?: Resolver<Array<ResolversTypes['ReferrerWithdrawal']>, ParentType, ContextType, Partial<QueryGetReferrerWithdrawalsArgs>>;
   getSignatureTask?: Resolver<ResolversTypes['SignatureTask'], ParentType, ContextType, RequireFields<QueryGetSignatureTaskArgs, 'input'>>;
-  getStaking?: Resolver<Array<ResolversTypes['Staking']>, ParentType, ContextType, Partial<QueryGetStakingArgs>>;
   getStakingHistory?: Resolver<Array<ResolversTypes['StakingHistory']>, ParentType, ContextType, Partial<QueryGetStakingHistoryArgs>>;
   getTimelockTasks?: Resolver<Array<ResolversTypes['TimelockTask']>, ParentType, ContextType, Partial<QueryGetTimelockTasksArgs>>;
   getTopic?: Resolver<ResolversTypes['Topic'], ParentType, ContextType, RequireFields<QueryGetTopicArgs, 'id'>>;
   getTopics?: Resolver<Array<ResolversTypes['Topic']>, ParentType, ContextType, Partial<QueryGetTopicsArgs>>;
   getTransactions?: Resolver<Array<ResolversTypes['Transaction']>, ParentType, ContextType, RequireFields<QueryGetTransactionsArgs, 'input'>>;
-  getTreasuryWithdraws?: Resolver<Array<ResolversTypes['TreasuryWithdraw']>, ParentType, ContextType, Partial<QueryGetTreasuryWithdrawsArgs>>;
+  getTreasuryRewardsRoundClaims?: Resolver<Array<ResolversTypes['TreasuryRewardsRoundClaim']>, ParentType, ContextType, Partial<QueryGetTreasuryRewardsRoundClaimsArgs>>;
+  getTreasuryRewardsRounds?: Resolver<Array<ResolversTypes['TreasuryRewardsRound']>, ParentType, ContextType, Partial<QueryGetTreasuryRewardsRoundsArgs>>;
+  getTreasuryWithdrawals?: Resolver<Array<ResolversTypes['TreasuryWithdrawal']>, ParentType, ContextType, Partial<QueryGetTreasuryWithdrawalsArgs>>;
   getUnlockTime?: Resolver<ResolversTypes['UnlockTimeResponse'], ParentType, ContextType>;
   getUserAssistants?: Resolver<Array<ResolversTypes['Assistant']>, ParentType, ContextType, Partial<QueryGetUserAssistantsArgs>>;
+  getUserFees?: Resolver<ResolversTypes['UserFees'], ParentType, ContextType, RequireFields<QueryGetUserFeesArgs, 'input'>>;
   getVolumeData?: Resolver<Array<ResolversTypes['VolumeData']>, ParentType, ContextType, RequireFields<QueryGetVolumeDataArgs, 'input'>>;
-  getVotes?: Resolver<Array<ResolversTypes['Vote']>, ParentType, ContextType, Partial<QueryGetVotesArgs>>;
 }>;
 
 export type QuestionResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['Question'] = ResolversParentTypes['Question']> = ResolversObject<{
@@ -3108,7 +3336,23 @@ export type ReferralResolvers<ContextType = GraphQLContext, ParentType extends R
   __isTypeOf?: IsTypeOfResolverFn<ParentType, ContextType>;
 }>;
 
-export type ReferrerClaimHistoryResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['ReferrerClaimHistory'] = ResolversParentTypes['ReferrerClaimHistory']> = ResolversObject<{
+export type ReferrerBalanceResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['ReferrerBalance'] = ResolversParentTypes['ReferrerBalance']> = ResolversObject<{
+  chainId?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  createdAt?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  id?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;
+  referrerId?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  referrerWallet?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  taskCooldown?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  taskExpiredAt?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  taskId?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  tokenAddress?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  totalRewardAmount?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  totalWithdrawnAmount?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  updatedAt?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  __isTypeOf?: IsTypeOfResolverFn<ParentType, ContextType>;
+}>;
+
+export type ReferrerRewardResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['ReferrerReward'] = ResolversParentTypes['ReferrerReward']> = ResolversObject<{
   amount?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   blockNumber?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   chainId?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
@@ -3124,17 +3368,17 @@ export type ReferrerClaimHistoryResolvers<ContextType = GraphQLContext, ParentTy
   __isTypeOf?: IsTypeOfResolverFn<ParentType, ContextType>;
 }>;
 
-export type ReferrerWithdrawResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['ReferrerWithdraw'] = ResolversParentTypes['ReferrerWithdraw']> = ResolversObject<{
+export type ReferrerWithdrawalResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['ReferrerWithdrawal'] = ResolversParentTypes['ReferrerWithdrawal']> = ResolversObject<{
+  amount?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  blockNumber?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   chainId?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   createdAt?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
   id?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;
+  logIndex?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   referrerId?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   referrerWallet?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
-  taskCooldown?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
-  taskExpiredAt?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
-  taskId?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   tokenAddress?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
-  totalWithdrawnAmount?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  transactionHash?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   updatedAt?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
   __isTypeOf?: IsTypeOfResolverFn<ParentType, ContextType>;
 }>;
@@ -3163,29 +3407,17 @@ export type SocialLinkResolvers<ContextType = GraphQLContext, ParentType extends
   __isTypeOf?: IsTypeOfResolverFn<ParentType, ContextType>;
 }>;
 
-export type StakingResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['Staking'] = ResolversParentTypes['Staking']> = ResolversObject<{
-  amount?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
-  chainId?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
-  createdAt?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
-  id?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;
-  lastStakeTimestamp?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
-  staker?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
-  unlockTimestamp?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
-  updatedAt?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
-  __isTypeOf?: IsTypeOfResolverFn<ParentType, ContextType>;
-}>;
-
 export type StakingHistoryResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['StakingHistory'] = ResolversParentTypes['StakingHistory']> = ResolversObject<{
   amount?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
-  blockNumber?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  blockNumber?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
   chainId?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   createdAt?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
   id?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;
   logIndex?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
-  operation?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
-  rewards?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  newVotingPower?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   staker?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   transactionHash?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  type?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   updatedAt?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
   __isTypeOf?: IsTypeOfResolverFn<ParentType, ContextType>;
 }>;
@@ -3198,18 +3430,23 @@ export type SubscriptionResolvers<ContextType = GraphQLContext, ParentType exten
 }>;
 
 export type TimelockTaskResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['TimelockTask'] = ResolversParentTypes['TimelockTask']> = ResolversObject<{
-  blockNumber?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   cancelled?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
+  cancelledBlockNumber?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  cancelledLogIndex?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  cancelledTx?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   chainId?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   createdAt?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  creationBlockNumber?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  creationLogIndex?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  creationTx?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   data?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   eta?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  executeBlockNumber?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  executeLogIndex?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  executeTx?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   executed?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
   id?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;
-  logIndex?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   target?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
-  transactionHash?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
-  txHash?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   updatedAt?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
   __isTypeOf?: IsTypeOfResolverFn<ParentType, ContextType>;
 }>;
@@ -3271,14 +3508,49 @@ export type TransactionEventResolvers<ContextType = GraphQLContext, ParentType e
   __isTypeOf?: IsTypeOfResolverFn<ParentType, ContextType>;
 }>;
 
-export type TreasuryWithdrawResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['TreasuryWithdraw'] = ResolversParentTypes['TreasuryWithdraw']> = ResolversObject<{
+export type TreasuryRewardsRoundResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['TreasuryRewardsRound'] = ResolversParentTypes['TreasuryRewardsRound']> = ResolversObject<{
+  blockNumber?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  burnedPointsAmount?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  chainId?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  createdAt?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  deadline?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  id?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;
+  isStoped?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
+  logIndex?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  roundId?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  token?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  totalPointsAmount?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  totalTokenAmount?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  transactionHash?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  updatedAt?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  __isTypeOf?: IsTypeOfResolverFn<ParentType, ContextType>;
+}>;
+
+export type TreasuryRewardsRoundClaimResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['TreasuryRewardsRoundClaim'] = ResolversParentTypes['TreasuryRewardsRoundClaim']> = ResolversObject<{
+  blockNumber?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  burned?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  chainId?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  createdAt?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  id?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;
+  logIndex?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  paid?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  roundId?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  token?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  transactionHash?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  updatedAt?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  user?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  __isTypeOf?: IsTypeOfResolverFn<ParentType, ContextType>;
+}>;
+
+export type TreasuryWithdrawalResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['TreasuryWithdrawal'] = ResolversParentTypes['TreasuryWithdrawal']> = ResolversObject<{
   amount?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  blockNumber?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
   chainId?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   createdAt?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
   id?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;
   isNative?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
   logIndex?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
-  recipient?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  to?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   token?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   transactionHash?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   updatedAt?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
@@ -3289,6 +3561,16 @@ export type UnlockTimeResponseResolvers<ContextType = GraphQLContext, ParentType
   gasUnlockTime?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
   holdUnlockTime?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
   platformUnlockTime?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  __isTypeOf?: IsTypeOfResolverFn<ParentType, ContextType>;
+}>;
+
+export type UserFeesResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['UserFees'] = ResolversParentTypes['UserFees']> = ResolversObject<{
+  chainId?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  createPoolFeeRatio?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  createRWAFee?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  feesTokenAddress?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  totalProtocolFees?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  userWallet?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   __isTypeOf?: IsTypeOfResolverFn<ParentType, ContextType>;
 }>;
 
@@ -3314,23 +3596,6 @@ export type VolumeDataResolvers<ContextType = GraphQLContext, ParentType extends
   __isTypeOf?: IsTypeOfResolverFn<ParentType, ContextType>;
 }>;
 
-export type VoteResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['Vote'] = ResolversParentTypes['Vote']> = ResolversObject<{
-  blockNumber?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
-  chainId?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
-  createdAt?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
-  governanceAddress?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
-  id?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;
-  logIndex?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
-  proposalId?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
-  reason?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
-  support?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
-  transactionHash?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
-  updatedAt?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
-  voterWallet?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
-  weight?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
-  __isTypeOf?: IsTypeOfResolverFn<ParentType, ContextType>;
-}>;
-
 export type Resolvers<ContextType = GraphQLContext> = ResolversObject<{
   Answer?: AnswerResolvers<ContextType>;
   ApprovalSignaturesResponse?: ApprovalSignaturesResponseResolvers<ContextType>;
@@ -3339,6 +3604,7 @@ export type Resolvers<ContextType = GraphQLContext> = ResolversObject<{
   Business?: BusinessResolvers<ContextType>;
   Company?: CompanyResolvers<ContextType>;
   CompanyWithDetails?: CompanyWithDetailsResolvers<ContextType>;
+  DaoUser?: DaoUserResolvers<ContextType>;
   Document?: DocumentResolvers<ContextType>;
   EntityReactionsResponse?: EntityReactionsResponseResolvers<ContextType>;
   Evaluation?: EvaluationResolvers<ContextType>;
@@ -3347,7 +3613,6 @@ export type Resolvers<ContextType = GraphQLContext> = ResolversObject<{
   FaqAnswer?: FaqAnswerResolvers<ContextType>;
   FaqTopic?: FaqTopicResolvers<ContextType>;
   FaucetRequest?: FaucetRequestResolvers<ContextType>;
-  Fees?: FeesResolvers<ContextType>;
   Folder?: FolderResolvers<ContextType>;
   Gallery?: GalleryResolvers<ContextType>;
   IdResponse?: IdResponseResolvers<ContextType>;
@@ -3360,22 +3625,25 @@ export type Resolvers<ContextType = GraphQLContext> = ResolversObject<{
   OhlcData?: OhlcDataResolvers<ContextType>;
   OutgoingTranche?: OutgoingTrancheResolvers<ContextType>;
   Permission?: PermissionResolvers<ContextType>;
+  PlatformTokenTransfer?: PlatformTokenTransferResolvers<ContextType>;
   Pool?: PoolResolvers<ContextType>;
   PoolTransaction?: PoolTransactionResolvers<ContextType>;
   Post?: PostResolvers<ContextType>;
   PriceData?: PriceDataResolvers<ContextType>;
   PriceUpdateEvent?: PriceUpdateEventResolvers<ContextType>;
   Proposal?: ProposalResolvers<ContextType>;
+  ProposalVote?: ProposalVoteResolvers<ContextType>;
+  ProtocolFees?: ProtocolFeesResolvers<ContextType>;
   Query?: QueryResolvers<ContextType>;
   Question?: QuestionResolvers<ContextType>;
   Reaction?: ReactionResolvers<ContextType>;
   Referral?: ReferralResolvers<ContextType>;
-  ReferrerClaimHistory?: ReferrerClaimHistoryResolvers<ContextType>;
-  ReferrerWithdraw?: ReferrerWithdrawResolvers<ContextType>;
+  ReferrerBalance?: ReferrerBalanceResolvers<ContextType>;
+  ReferrerReward?: ReferrerRewardResolvers<ContextType>;
+  ReferrerWithdrawal?: ReferrerWithdrawalResolvers<ContextType>;
   Signature?: SignatureResolvers<ContextType>;
   SignatureTask?: SignatureTaskResolvers<ContextType>;
   SocialLink?: SocialLinkResolvers<ContextType>;
-  Staking?: StakingResolvers<ContextType>;
   StakingHistory?: StakingHistoryResolvers<ContextType>;
   Subscription?: SubscriptionResolvers<ContextType>;
   TimelockTask?: TimelockTaskResolvers<ContextType>;
@@ -3383,11 +3651,13 @@ export type Resolvers<ContextType = GraphQLContext> = ResolversObject<{
   Topic?: TopicResolvers<ContextType>;
   Transaction?: TransactionResolvers<ContextType>;
   TransactionEvent?: TransactionEventResolvers<ContextType>;
-  TreasuryWithdraw?: TreasuryWithdrawResolvers<ContextType>;
+  TreasuryRewardsRound?: TreasuryRewardsRoundResolvers<ContextType>;
+  TreasuryRewardsRoundClaim?: TreasuryRewardsRoundClaimResolvers<ContextType>;
+  TreasuryWithdrawal?: TreasuryWithdrawalResolvers<ContextType>;
   UnlockTimeResponse?: UnlockTimeResponseResolvers<ContextType>;
+  UserFees?: UserFeesResolvers<ContextType>;
   UserPermission?: UserPermissionResolvers<ContextType>;
   UserWithPermissions?: UserWithPermissionsResolvers<ContextType>;
   VolumeData?: VolumeDataResolvers<ContextType>;
-  Vote?: VoteResolvers<ContextType>;
 }>;
 

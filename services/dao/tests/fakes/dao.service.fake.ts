@@ -1,14 +1,27 @@
 /**
  * In-memory fake of DaoService for blockchain-events tests.
  *
- * The consumer only forwards blockchain events to the service, so its tests
- * replace DaoService with this fake to isolate routing: every process* method
- * is wrapped in bun:test mock() so interactions can be asserted.
+ * Консьюмер только передаёт события в сервис, поэтому его тесты подменяют
+ * DaoService этим фейком: каждый process* метод обёрнут в mock().
  */
 import { mock } from 'bun:test';
 
 export function createFakeDaoService() {
   return {
+    processPlatformTokenTransfer: mock(
+      async (_event: unknown, commitInbox: () => Promise<void>): Promise<void> => {
+        await commitInbox();
+      },
+    ),
+    processTokensStaked: mock(async (_event: unknown, commitInbox: () => Promise<void>): Promise<void> => {
+      await commitInbox();
+    }),
+    processTokensUnstaked: mock(async (_event: unknown, commitInbox: () => Promise<void>): Promise<void> => {
+      await commitInbox();
+    }),
+    processTokensLocked: mock(async (_event: unknown, commitInbox: () => Promise<void>): Promise<void> => {
+      await commitInbox();
+    }),
     processProposalCreated: mock(async (_event: unknown, commitInbox: () => Promise<void>): Promise<void> => {
       await commitInbox();
     }),
@@ -21,15 +34,6 @@ export function createFakeDaoService() {
     processVoteCast: mock(async (_event: unknown, commitInbox: () => Promise<void>): Promise<void> => {
       await commitInbox();
     }),
-    processTokensStaked: mock(async (_event: unknown, commitInbox: () => Promise<void>): Promise<void> => {
-      await commitInbox();
-    }),
-    processTokensUnstaked: mock(async (_event: unknown, commitInbox: () => Promise<void>): Promise<void> => {
-      await commitInbox();
-    }),
-    processTokensLocked: mock(async (_event: unknown, commitInbox: () => Promise<void>): Promise<void> => {
-      await commitInbox();
-    }),
     processTransactionQueued: mock(async (_event: unknown, commitInbox: () => Promise<void>): Promise<void> => {
       await commitInbox();
     }),
@@ -40,6 +44,15 @@ export function createFakeDaoService() {
       await commitInbox();
     }),
     processTreasuryWithdrawal: mock(async (_event: unknown, commitInbox: () => Promise<void>): Promise<void> => {
+      await commitInbox();
+    }),
+    processRoundOpened: mock(async (_event: unknown, commitInbox: () => Promise<void>): Promise<void> => {
+      await commitInbox();
+    }),
+    processRoundClaimed: mock(async (_event: unknown, commitInbox: () => Promise<void>): Promise<void> => {
+      await commitInbox();
+    }),
+    processRoundStopped: mock(async (_event: unknown, commitInbox: () => Promise<void>): Promise<void> => {
       await commitInbox();
     }),
   };

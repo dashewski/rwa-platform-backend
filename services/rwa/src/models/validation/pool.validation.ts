@@ -5,6 +5,7 @@ export const poolSchema = t.Object({
   ownerId: t.String(),
   ownerType: t.String(),
   ownerWallet: t.Optional(t.String()),
+  deployerWallet: t.Optional(t.String()),
   name: t.String(),
   businessId: t.String(),
   description: t.String(),
@@ -81,6 +82,7 @@ export const poolSchema = t.Object({
   // Approval
   approvalSignaturesTaskId: t.Optional(t.String()),
   approvalSignaturesTaskExpired: t.Optional(t.Number()),
+  createPoolFeeRatio: t.Optional(t.String()),
 
   // Evaluation
 
@@ -163,10 +165,12 @@ export const requestPoolApprovalSignaturesRequest = t.Object({
   ownerWallet: t.String(),
   deployerWallet: t.String(),
   createPoolFeeRatio: t.String(),
+  holdToken: t.String(),
 });
 
 export const requestPoolApprovalSignaturesResponse = t.Object({
   taskId: t.String(),
+  fee: t.String(),
 });
 
 export const rejectPoolApprovalSignaturesRequest = t.Pick(poolSchema, ['id']);

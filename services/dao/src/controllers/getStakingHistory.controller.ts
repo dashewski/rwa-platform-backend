@@ -4,7 +4,7 @@ import { getStakingHistoryRequest, getStakingHistoryResponse } from '../models/v
 
 // Private endpoint
 export const getStakingHistoryController = (servicesPlugin: ServicesPlugin) => {
-  return new Elysia({ name: 'GetStakingHistoryController' }).use(servicesPlugin).post(
+  return new Elysia({ name: 'getStakingHistoryController' }).use(servicesPlugin).post(
     '/getStakingHistory',
     async ({ body, daoService }) => {
       return await daoService.getStakingHistory(body);

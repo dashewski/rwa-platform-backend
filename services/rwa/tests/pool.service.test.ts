@@ -30,6 +30,7 @@ const FACTORY_ADDRESS = '0xF46A71cac8B1A8F734559Cc4367CD1546A1A29bF';
 const OWNER_WALLET = '0x70997970c51812dc3a010c7d01b50e0d17dc79c8';
 const DEPLOYER_WALLET = '0x3c44cdddb6a900fa2b585dd299e03d12fa4293bc';
 const CREATE_POOL_FEE_RATIO = '1000000000000000';
+const HOLD_TOKEN = '0x1c0e214bB702572E5582085d6E25c39A2B13510d';
 const OPEN_ROUTER_MODEL = 'test/model';
 const FILES_BASE_URL = 'https://files.test/files';
 const EVALUATION_EXCHANGE = 'evaluation';
@@ -526,10 +527,11 @@ describe('PoolService (unit, fake repositories and clients)', () => {
       ownerWallet: OWNER_WALLET,
       deployerWallet: DEPLOYER_WALLET,
       createPoolFeeRatio: CREATE_POOL_FEE_RATIO,
+      holdToken: HOLD_TOKEN,
     });
     const after = Math.floor(Date.now() / 1000);
 
-    expect(result).toEqual({ taskId: DEFAULT_SIGNATURE_TASK_ID });
+    expect(result).toEqual({ taskId: DEFAULT_SIGNATURE_TASK_ID, fee: CREATE_POOL_FEE_RATIO });
     expect(signersManager.createSignatureTask.post).toHaveBeenCalledTimes(1);
 
     const body = signersManager.createSignatureTask.post.mock.calls[0][0];
@@ -555,12 +557,14 @@ describe('PoolService (unit, fake repositories and clients)', () => {
       ownerWallet: OWNER_WALLET,
       deployerWallet: DEPLOYER_WALLET,
       createPoolFeeRatio: CREATE_POOL_FEE_RATIO,
+      holdToken: HOLD_TOKEN,
     });
     await service.requestApprovalSignatures({
       id: second._id.toString(),
       ownerWallet: OWNER_WALLET,
       deployerWallet: DEPLOYER_WALLET,
       createPoolFeeRatio: CREATE_POOL_FEE_RATIO,
+      holdToken: HOLD_TOKEN,
     });
 
     const firstHash = signersManager.createSignatureTask.post.mock.calls[0][0].hash;
@@ -578,6 +582,7 @@ describe('PoolService (unit, fake repositories and clients)', () => {
         ownerWallet: OWNER_WALLET,
         deployerWallet: DEPLOYER_WALLET,
         createPoolFeeRatio: CREATE_POOL_FEE_RATIO,
+        holdToken: HOLD_TOKEN,
       }),
     ).rejects.toMatchObject({
       statusCode: 403,
@@ -616,6 +621,7 @@ describe('PoolService (unit, fake repositories and clients)', () => {
         ownerWallet: OWNER_WALLET,
         deployerWallet: DEPLOYER_WALLET,
         createPoolFeeRatio: CREATE_POOL_FEE_RATIO,
+        holdToken: HOLD_TOKEN,
       }),
     ).rejects.toMatchObject({
       statusCode: 404,
@@ -645,6 +651,7 @@ describe('PoolService (unit, fake repositories and clients)', () => {
         ownerWallet: OWNER_WALLET,
         deployerWallet: DEPLOYER_WALLET,
         createPoolFeeRatio: CREATE_POOL_FEE_RATIO,
+        holdToken: HOLD_TOKEN,
       }),
     ).rejects.toBe(taskError);
 

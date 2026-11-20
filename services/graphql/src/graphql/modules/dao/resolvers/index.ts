@@ -1,19 +1,25 @@
 import type { Resolvers } from '../../../generated/types';
-import { getProposals } from './queries/getProposals';
-import { getStaking } from './queries/getStaking';
+import { getDaoUsers } from './queries/getDaoUsers';
+import { getPlatformTokenTransfers } from './queries/getPlatformTokenTransfers';
 import { getStakingHistory } from './queries/getStakingHistory';
+import { getProposals } from './queries/getProposals';
+import { getProposalVotes } from './queries/getProposalVotes';
 import { getTimelockTasks } from './queries/getTimelockTasks';
-import { getTreasuryWithdraws } from './queries/getTreasuryWithdraws';
-import { getVotes } from './queries/getVotes';
+import { getTreasuryWithdrawals } from './queries/getTreasuryWithdrawals';
+import { getTreasuryRewardsRounds } from './queries/getTreasuryRewardsRounds';
+import { getTreasuryRewardsRoundClaims } from './queries/getTreasuryRewardsRoundClaims';
 
 export const daoResolvers: Resolvers = {
   Query: {
-    getProposals,
-    getStaking,
+    getDaoUsers,
+    getPlatformTokenTransfers,
     getStakingHistory,
+    getProposals,
+    getProposalVotes,
     getTimelockTasks,
-    getTreasuryWithdraws,
-    getVotes,
+    getTreasuryWithdrawals,
+    getTreasuryRewardsRounds,
+    getTreasuryRewardsRoundClaims,
   },
   Mutation: {},
 };

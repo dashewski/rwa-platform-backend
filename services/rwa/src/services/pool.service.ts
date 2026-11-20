@@ -291,6 +291,7 @@ Example response:
     chainId: string,
     factoryAddress: string,
     deployerWallet: string,
+    holdToken: string,
     createPoolFeeRatio: string,
     entityId: string,
     rwa: string,
@@ -317,6 +318,7 @@ Example response:
       expiredAt: number;
       returnedAmount: string;
     }>,
+    expired: number,
   ): string {
     const innerHash = ethers.solidityPackedKeccak256(
       [
@@ -324,6 +326,7 @@ Example response:
         'address',
         'address',
         'string',
+        'address',
         'uint256',
         'string',
         'address',
@@ -344,12 +347,14 @@ Example response:
         'uint256[]',
         'uint256[]',
         'uint256[]',
+        'uint256',
       ],
       [
         BigInt(chainId),
         ethers.getAddress(factoryAddress),
         ethers.getAddress(deployerWallet),
         'deployPool',
+        ethers.getAddress(holdToken),
         BigInt(createPoolFeeRatio),
         entityId,
         ethers.getAddress(rwa),
@@ -370,6 +375,7 @@ Example response:
         outgoingTranches.map((t) => BigInt(t.timestamp)),
         incomingTranches.map((t) => BigInt(t.amount)),
         incomingTranches.map((t) => BigInt(t.expiredAt)),
+        BigInt(expired),
       ],
     );
 
@@ -386,6 +392,7 @@ Example response:
     ownerWallet: string;
     deployerWallet: string;
     createPoolFeeRatio: string;
+    holdToken: string;
   }) {
     setSpanAttributes({
       entityId: params.id,
@@ -491,6 +498,7 @@ Example response:
       pool.chainId,
       network.factoryAddress,
       params.deployerWallet,
+      params.holdToken,
       params.createPoolFeeRatio,
       params.id,
       pool.rwaAddress,
@@ -509,6 +517,7 @@ Example response:
       pool.floatingOutTranchesTimestamps,
       pool.outgoingTranches,
       pool.incomingTranches,
+      expired,
     );
 
     const taskResponse = await this.signersManagerClient.createSignatureTask.post({
@@ -526,8 +535,9 @@ Example response:
     await this.poolRepository.updatePool(params.id, {
       approvalSignaturesTaskId: taskId,
       approvalSignaturesTaskExpired: expired,
+      createPoolFeeRatio: params.createPoolFeeRatio,
     });
-    return { taskId };
+    return { taskId, fee: params.createPoolFeeRatio };
   }
 
   @TraceDecorator()
@@ -576,6 +586,7 @@ Example response:
       fileId: pool.fileId ?? undefined,
       ownerId: pool.ownerId,
       ownerType: pool.ownerType,
+      deployerWallet: pool.deployerWallet ?? undefined,
       businessId: pool.businessId,
       poolAddress: pool.poolAddress ?? undefined,
       holdToken: pool.holdToken ?? undefined,
@@ -619,6 +630,7 @@ Example response:
       riskScore: pool.riskScore ?? undefined,
       approvalSignaturesTaskId: pool.approvalSignaturesTaskId ?? undefined,
       approvalSignaturesTaskExpired: pool.approvalSignaturesTaskExpired ?? undefined,
+      createPoolFeeRatio: pool.createPoolFeeRatio ?? undefined,
       createdAt: pool.createdAt,
       updatedAt: pool.updatedAt,
     };

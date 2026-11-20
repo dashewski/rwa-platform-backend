@@ -52,11 +52,24 @@ const businessSchemaDefinition = {
     type: String,
     trim: true,
   },
+  deployerWallet: {
+    type: String,
+    trim: true,
+  },
   approvalSignaturesTaskId: {
     type: String,
   },
   approvalSignaturesTaskExpired: {
     type: Number,
+    default: 0,
+  },
+  createRWAFee: {
+    type: String,
+    trim: true,
+  },
+  deployFeeToken: {
+    type: String,
+    trim: true,
   },
   country: {
     type: String,
