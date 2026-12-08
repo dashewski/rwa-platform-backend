@@ -6,11 +6,6 @@ import { TraceDecorator } from '@shared/monitoring/src/traceDecorator';
 export class TimelockTaskRepository {
   constructor(private readonly model = TimelockTaskEntity) {}
 
-  /**
-   * Записывает задачу из Timelock_TransactionQueued.
-   * executed и cancelled не передаются: дефолт false.
-   * creationTx/creationBlockNumber/creationLogIndex обязательны, по ним же уникальный ключ идемпотентности.
-   */
   @TraceDecorator()
   async create(
     data: Pick<
@@ -22,11 +17,6 @@ export class TimelockTaskRepository {
     return doc.toObject();
   }
 
-  /**
-   * Ставит executed = true и заполняет execute-координаты из Timelock_TransactionExecuted.
-   * Ищем по chainId + target + data + eta: своего id у задачи нет, а это ровно те три поля,
-   * из которых контракт считает txHash, и которые несёт событие исполнения.
-   */
   @TraceDecorator()
   async setExecuted(
     chainId: string,
@@ -55,10 +45,6 @@ export class TimelockTaskRepository {
     return doc;
   }
 
-  /**
-   * Ставит cancelled = true и заполняет cancelled-координаты из Timelock_TransactionCancelled.
-   * Это отдельная транзакция отмены, поэтому execute-поля не трогаем вовсе.
-   */
   @TraceDecorator()
   async setCancelled(
     chainId: string,
@@ -87,10 +73,6 @@ export class TimelockTaskRepository {
     return doc;
   }
 
-  /**
-   * Постраничная выборка задач по произвольному фильтру.
-   * Для "что висит в таймлоке" фильтр вида { executed: false, cancelled: false }.
-   */
   @TraceDecorator()
   async findAll(
     filter: FilterQuery<typeof this.model> = {},

@@ -31,7 +31,6 @@ const outboxPublisherMessageSchemaDefinition = {
   },
   sentAt: {
     type: Number,
-    default: null,
   },
   createdAt: {
     type: Number,

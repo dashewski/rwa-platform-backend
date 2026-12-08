@@ -6,10 +6,14 @@ WORKDIR /app
 COPY package.json .
 
 COPY shared/monitoring/package.json ./shared/monitoring/
-COPY shared/errors/package.json ./shared/errors/
-COPY shared/inbox-consumer/package.json ./shared/inbox-consumer/
-COPY shared/outbox-publisher/package.json ./shared/outbox-publisher/
+COPY shared/openrouter/package.json ./shared/openrouter/
 COPY shared/rabbitmq/package.json ./shared/rabbitmq/
+COPY shared/redis-events/package.json ./shared/redis-events/
+COPY shared/errors/package.json ./shared/errors/
+COPY shared/outbox-publisher/package.json ./shared/outbox-publisher/
+COPY shared/files/package.json ./shared/files/
+COPY shared/blockchain/package.json ./shared/blockchain/
+COPY shared/inbox-consumer/package.json ./shared/inbox-consumer/
 
 COPY services/rwa/package.json ./services/rwa/
 COPY services/validator/package.json ./services/validator/

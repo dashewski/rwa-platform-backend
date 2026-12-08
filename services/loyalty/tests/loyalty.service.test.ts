@@ -2,9 +2,9 @@
  * Unit tests for LoyaltyService.
  *
  * Scope: the service layer only. The six repositories are replaced with
- * in-memory fakes (tests/fakes/*.fake.ts) and the signers-manager Eden client
- * with a fake envelope, so these tests need no database, no broker and no
- * network. Run with `bun test` from services/loyalty.
+ * in-memory fakes (tests/fakes/*.fake.ts) and the outbox service with a fake
+ * publisher, so these tests need no database, no broker and no network.
+ * Run with `bun test` from services/loyalty.
  */
 import { beforeEach, describe, expect, mock, test } from 'bun:test';
 import mongoose from 'mongoose';
@@ -18,7 +18,6 @@ import type { ReferrerBalanceRepository } from '../src/repositories/referrerBala
 import type { ReferrerRewardRepository } from '../src/repositories/referrerReward.repository';
 import type { ReferrerWithdrawalRepository } from '../src/repositories/referrerWithdrawal.repository';
 import type { UserFeesRepository } from '../src/repositories/userFees.repository';
-import type { SignersManagerClient } from '../src/clients/eden.clients';
 import {
   createFakeProtocolFeesRepository,
   type FakeProtocolFeesRepository,
@@ -37,15 +36,12 @@ import {
   type FakeReferrerWithdrawalRepository,
 } from './fakes/referrerWithdrawal.repository.fake';
 import { createFakeUserFeesRepository, type FakeUserFeesRepository } from './fakes/userFees.repository.fake';
-import {
-  createFakeSignersManagerClient,
-  FAKE_SIGNERS_TASK_ID,
-  type FakeSignersManagerClient,
-} from './fakes/signersManager.client.fake';
+import { createFakeOutboxPublisher, type FakeOutboxPublisher } from './fakes/outbox-publisher.fake';
+import { LOCAL_DEPLOYMENT_ADDRESSES } from '../../../tests/utils/localAddresses';
 
 const CHAIN_ID = '97';
 const UNSUPPORTED_CHAIN_ID = '56';
-const REFERRAL_TREASURY_ADDRESS = '0xcf56E77069cC2aBfA6c1Df9bfD4155F782697B9D';
+const REFERRAL_TREASURY_ADDRESS = LOCAL_DEPLOYMENT_ADDRESSES.ReferralTreasury;
 const USER_WALLET = '0x1111111111111111111111111111111111111111';
 const REFERRER_WALLET = '0x2222222222222222222222222222222222222222';
 const TOKEN_ADDRESS = '0x3333333333333333333333333333333333333333';
@@ -207,24 +203,6 @@ function buildTreasuryWithdrawnEvent(
   };
 }
 
-/**
- * Independently recomputes the withdraw message hash the service must produce
- * (spec-level assertion, mirrors the encoding used by the contract).
- */
-function expectedWithdrawMessageHash(amount: string, expired: number): string {
-  return ethers.solidityPackedKeccak256(
-    ['uint256', 'address', 'address', 'string', 'address', 'uint256', 'uint256'],
-    [
-      BigInt(CHAIN_ID),
-      ethers.getAddress(REFERRAL_TREASURY_ADDRESS),
-      ethers.getAddress(REFERRER_WALLET),
-      'withdraw',
-      ethers.getAddress(TOKEN_ADDRESS),
-      BigInt(amount),
-      BigInt(expired),
-    ],
-  );
-}
 
 describe('LoyaltyService (unit, fake repositories and clients)', () => {
   let protocolFees: FakeProtocolFeesRepository;
@@ -233,7 +211,7 @@ describe('LoyaltyService (unit, fake repositories and clients)', () => {
   let rewards: FakeReferrerRewardRepository;
   let withdrawals: FakeReferrerWithdrawalRepository;
   let userFees: FakeUserFeesRepository;
-  let signers: FakeSignersManagerClient;
+  let outbox: FakeOutboxPublisher;
   // The proxy appends the commit closure, so the call sites keep one argument.
   let service: any;
   let commitInbox: ReturnType<typeof mock<() => Promise<void>>>;
@@ -245,7 +223,7 @@ describe('LoyaltyService (unit, fake repositories and clients)', () => {
     rewards = createFakeReferrerRewardRepository();
     withdrawals = createFakeReferrerWithdrawalRepository();
     userFees = createFakeUserFeesRepository();
-    signers = createFakeSignersManagerClient();
+    outbox = createFakeOutboxPublisher();
 
     // The service writes its rows and the inbox marker in one transaction.
     (mongoose.connection as unknown as { transaction: unknown }).transaction = async <T>(
@@ -263,7 +241,7 @@ describe('LoyaltyService (unit, fake repositories and clients)', () => {
       userFees as unknown as UserFeesRepository,
       REFERRAL_REWARD_BASIS_POINTS,
       FEE_TOKEN_DECIMALS,
-      signers as unknown as SignersManagerClient,
+      outbox as never,
       SUPPORTED_NETWORKS,
     );
     // Every handler takes the commit closure: the proxy appends it.
@@ -645,7 +623,7 @@ describe('LoyaltyService (unit, fake repositories and clients)', () => {
         statusCode: 403,
         code: 'NOT_ALLOWED',
       });
-      expect(signers.createSignatureTask.post).toHaveBeenCalledTimes(0);
+      expect(outbox.publish).toHaveBeenCalledTimes(0);
     });
 
     test('rejects an amount above the available rewards', async () => {
@@ -679,25 +657,26 @@ describe('LoyaltyService (unit, fake repositories and clients)', () => {
       });
     });
 
-    test('rejects while the cooldown window is active', async () => {
+    test('rejects while a reservation is still live', async () => {
       balances.seed({
         referrerWallet: REFERRER_WALLET,
         referrerId: 'referrer-1',
         chainId: CHAIN_ID,
         tokenAddress: TOKEN_ADDRESS,
         totalRewardAmount: '10000',
-        taskCooldown: Math.floor(Date.now() / 1000) + 3600,
+        approvalSignaturesTaskId: 'task-live',
+        approvalSignaturesTaskExpired: Math.floor(Date.now() / 1000) + 3600,
       });
 
       await expect(service.createReferrerWithdrawTask(taskParams)).rejects.toMatchObject({
-        statusCode: 403,
-        code: 'NOT_ALLOWED',
+        statusCode: 409,
+        code: 'APPROVAL_ALREADY_PENDING',
       });
-      expect(signers.createSignatureTask.post).toHaveBeenCalledTimes(0);
+      expect(outbox.publish).toHaveBeenCalledTimes(0);
     });
 
-    test('creates the signer task, stores the window and returns the mapped balance', async () => {
-      balances.seed({
+    test('reserves the intent and queues one `create` message', async () => {
+      const balance = balances.seed({
         referrerWallet: REFERRER_WALLET,
         referrerId: 'referrer-1',
         chainId: CHAIN_ID,
@@ -707,43 +686,32 @@ describe('LoyaltyService (unit, fake repositories and clients)', () => {
 
       const result = await service.createReferrerWithdrawTask(taskParams);
 
-      // The hash now carries `expired` as its last preimage field, so the
-      // assertion recomputes it from the expiry actually passed to signers
-      // instead of hard-coding a value the test cannot know up front.
-      const taskCall = signers.createSignatureTask.post.mock.calls[0][0];
-      // bun's toMatchObject writes the asymmetric matchers back into the target,
-      // so the plain values must be captured before any expectation touches it.
-      const taskExpired = taskCall.expired;
-      const taskHash = taskCall.hash;
-
-      expect(taskCall).toMatchObject({
+      const [exchange, routingKey, payload, messageId] = outbox.publish.mock.calls[0] as [string, string, any, string];
+      expect(exchange).toBe('validate.exchange');
+      expect(routingKey).toBe('create');
+      expect(messageId).toBe(payload.taskId);
+      expect(payload.taskId).toMatch(/^[0-9a-f]{24}$/);
+      expect(payload).toMatchObject({
+        method: 'REFERRER_WITHDRAW',
+        target: balance._id.toString(),
         ownerId: 'referrer-1',
         ownerType: 'user',
-        expired: expect.any(Number),
         requiredSignatures: 3,
       });
-      expect(typeof taskExpired).toBe('number');
-      expect(taskHash).toBe(expectedWithdrawMessageHash('1000', taskExpired));
-      expect(balances.setWithdrawTask).toHaveBeenCalledWith(
-        REFERRER_WALLET,
-        'referrer-1',
-        CHAIN_ID,
-        TOKEN_ADDRESS,
-        expect.objectContaining({
-          taskId: FAKE_SIGNERS_TASK_ID,
-          taskExpiredAt: expect.any(Number),
-          taskCooldown: expect.any(Number),
-        }),
-      );
+      // The signature itself is valid for 30 days: one window, no separate cooldown.
+      expect(payload.expired).toBeGreaterThanOrEqual(Math.floor(Date.now() / 1000) + 60 * 60 * 24 * 30 - 5);
+
       expect(result).toMatchObject({
         referrerWallet: REFERRER_WALLET,
-        taskId: FAKE_SIGNERS_TASK_ID,
+        approvalSignaturesTaskId: payload.taskId,
+        approvalSignaturesTaskExpired: payload.expired,
+        taskAmount: '1000',
         totalRewardAmount: '10000',
         totalWithdrawnAmount: '0',
       });
     });
 
-    test('releases the cooldown and stores nothing when the signer service fails', async () => {
+    test('propagates an outbox failure to the caller', async () => {
       balances.seed({
         referrerWallet: REFERRER_WALLET,
         referrerId: 'referrer-1',
@@ -751,39 +719,19 @@ describe('LoyaltyService (unit, fake repositories and clients)', () => {
         tokenAddress: TOKEN_ADDRESS,
         totalRewardAmount: '10000',
       });
-      signers.createSignatureTask.post.mockImplementationOnce(async () => {
-        throw new AppError({ message: 'signers down', statusCode: 502, code: 'BAD_GATEWAY' });
+      const outboxError = new AppError({
+        message: 'Exchange "validate.exchange" is not registered in the RabbitMQ client',
+        statusCode: 500,
+        code: 'INTERNAL_ERROR',
+      });
+      outbox.publish.mockImplementationOnce(async () => {
+        throw outboxError;
       });
 
-      await expect(service.createReferrerWithdrawTask(taskParams)).rejects.toMatchObject({ statusCode: 502 });
-
-      expect(balances.releaseWithdrawTask).toHaveBeenCalledWith(
-        REFERRER_WALLET,
-        'referrer-1',
-        CHAIN_ID,
-        TOKEN_ADDRESS,
-      );
-      expect(balances.setWithdrawTask).toHaveBeenCalledTimes(0);
+      await expect(service.createReferrerWithdrawTask(taskParams)).rejects.toBe(outboxError);
     });
 
-    test('releases the cooldown when the signer service returns an error envelope', async () => {
-      balances.seed({
-        referrerWallet: REFERRER_WALLET,
-        referrerId: 'referrer-1',
-        chainId: CHAIN_ID,
-        tokenAddress: TOKEN_ADDRESS,
-        totalRewardAmount: '10000',
-      });
-      signers.createSignatureTask.post.mockImplementationOnce(async () => ({
-        data: null,
-        error: new AppError({ message: 'signers down', statusCode: 502, code: 'BAD_GATEWAY' }),
-      }));
-
-      await expect(service.createReferrerWithdrawTask(taskParams)).rejects.toMatchObject({ statusCode: 502 });
-      expect(balances.releaseWithdrawTask).toHaveBeenCalledTimes(1);
-    });
-
-    test('allows a new task once the cooldown expired', async () => {
+    test('allows a new task once the previous reservation expired', async () => {
       balances.seed({
         referrerWallet: REFERRER_WALLET,
         referrerId: 'referrer-1',
@@ -791,14 +739,36 @@ describe('LoyaltyService (unit, fake repositories and clients)', () => {
         tokenAddress: TOKEN_ADDRESS,
         totalRewardAmount: '10000',
         totalWithdrawnAmount: '4000',
-        taskCooldown: Math.floor(Date.now() / 1000) - 10,
+        approvalSignaturesTaskId: 'old-task',
+        approvalSignaturesTaskExpired: Math.floor(Date.now() / 1000) - 310,
       });
 
       const result = await service.createReferrerWithdrawTask(taskParams);
 
-      expect(signers.createSignatureTask.post).toHaveBeenCalledTimes(1);
+      expect(outbox.publish).toHaveBeenCalledTimes(1);
+      expect(result.approvalSignaturesTaskId).not.toBe('old-task');
       // The already withdrawn part stays untouched.
       expect(result.totalWithdrawnAmount).toBe('4000');
+    });
+
+
+    test('a reservation inside the 5-minute grace window is still locked', async () => {
+      balances.seed({
+        referrerWallet: REFERRER_WALLET,
+        referrerId: 'referrer-1',
+        chainId: CHAIN_ID,
+        tokenAddress: TOKEN_ADDRESS,
+        totalRewardAmount: '10000',
+        approvalSignaturesTaskId: 'stale-task',
+        approvalSignaturesTaskExpired: Math.floor(Date.now() / 1000) - 10,
+      });
+
+      await expect(service.createReferrerWithdrawTask(taskParams)).rejects.toMatchObject({
+        statusCode: 409,
+        code: 'APPROVAL_ALREADY_PENDING',
+      });
+
+      expect(outbox.publish).toHaveBeenCalledTimes(0);
     });
   });
 

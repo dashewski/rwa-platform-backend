@@ -1,5 +1,5 @@
 import { AppError } from '@shared/errors/app-errors';
-import type { FilterQuery, SortOrder } from 'mongoose';
+import mongoose, { type FilterQuery, type SortOrder } from 'mongoose';
 import { TokenBalanceEntity } from '../models/entity/tokenBalance.entity';
 import { TraceDecorator } from '@shared/monitoring/src/traceDecorator';
 
@@ -32,7 +32,7 @@ export class TokenBalanceRepository {
   }
 
   /**
-   * Update balance by incrementing/decrementing the amount
+   * Update balance by incrementing/decrementing the amount.
    */
   @TraceDecorator()
   async updateBalance(
@@ -41,14 +41,14 @@ export class TokenBalanceRepository {
     tokenId: string,
     poolAddress: string,
     chainId: string,
-    amount: number,
+    amount: string,
     lastUpdateBlock: number,
   ) {
     const balance = await this.model
       .findOneAndUpdate(
         { owner, tokenAddress, tokenId, poolAddress, chainId },
         {
-          $inc: { balance: amount },
+          $inc: { balance: mongoose.Types.Decimal128.fromString(amount) },
           $set: { lastUpdateBlock },
           $setOnInsert: {
             owner,

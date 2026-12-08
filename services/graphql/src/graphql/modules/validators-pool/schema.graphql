@@ -1,0 +1,31 @@
+scalar JSON
+
+# Signature produced by one validator
+type Signature {
+  validator: String!
+  hash: String!
+  signature: String!
+}
+
+# Validation task type
+type ValidationTask {
+  id: ID!
+  method: String!
+  target: String!
+  ownerId: String!
+  ownerType: String!
+  requiredSignatures: Int!
+  expired: Float!
+  completed: Boolean!
+  signatures: [Signature!]
+}
+
+# Get validation task input type
+input GetValidationTaskInput {
+  taskId: String!
+}
+
+extend type Query {
+  # Get validation task
+  getValidationTask(input: GetValidationTaskInput!): ValidationTask!
+}

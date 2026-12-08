@@ -8,7 +8,9 @@ type TokenBalance {
   tokenId: String!
   poolAddress: String!
   chainId: String!
-  balance: Int!
+  # uint256 on chain, serialised as a decimal string: Int is 32-bit and would
+  # null the whole row (and the non-null list) for real balances.
+  balance: String!
   lastUpdateBlock: Int!
   createdAt: Int!
   updatedAt: Int!
@@ -26,7 +28,7 @@ type Transaction {
   transactionHash: String!
   logIndex: Int!
   blockNumber: Int!
-  amount: Int!
+  amount: String!
   createdAt: Int!
   updatedAt: Int!
 }

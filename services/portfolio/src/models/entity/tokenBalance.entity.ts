@@ -28,9 +28,9 @@ const tokenBalanceSchemaDefinition = {
     trim: true,
   },
   balance: {
-    type: Number,
+    type: mongoose.Schema.Types.Decimal128,
     required: true,
-    default: 0,
+    default: () => mongoose.Types.Decimal128.fromString('0'),
   },
   lastUpdateBlock: {
     type: Number,

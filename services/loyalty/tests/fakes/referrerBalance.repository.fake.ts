@@ -3,10 +3,16 @@
  *
  * Mirrors src/repositories/referrerBalance.repository.ts: one row per
  * (referrerWallet, referrerId, chainId, tokenAddress), $inc accumulation and
- * the cooldown-guarded withdraw task acquisition.
+ * the CAS-guarded approval signatures reservation.
  */
 import { mock } from 'bun:test';
 import { Types } from 'mongoose';
+import { AppError } from '@shared/errors/app-errors';
+
+/** Mirrors the repository $set: the reclaim time is frozen at reservation time. */
+const GRACE_SECONDS = 300;
+const availableAtOf = (expired?: number | null) =>
+  expired === undefined || expired === null ? 0 : expired + GRACE_SECONDS;
 
 export type FakeReferrerBalanceDoc = {
   _id: Types.ObjectId;
@@ -16,9 +22,10 @@ export type FakeReferrerBalanceDoc = {
   tokenAddress: string;
   totalRewardAmount: Types.Decimal128;
   totalWithdrawnAmount: Types.Decimal128;
-  taskId?: string;
-  taskExpiredAt?: number;
-  taskCooldown?: number;
+  approvalSignaturesTaskId?: string | null;
+  approvalSignaturesTaskExpired?: number;
+  approvalSignaturesTaskAvailableAt?: number;
+  taskAmount?: string;
   createdAt: number;
   updatedAt: number;
 };
@@ -30,9 +37,10 @@ export type SeedReferrerBalanceInput = {
   tokenAddress: string;
   totalRewardAmount?: string;
   totalWithdrawnAmount?: string;
-  taskId?: string;
-  taskExpiredAt?: number;
-  taskCooldown?: number;
+  approvalSignaturesTaskId?: string | null;
+  approvalSignaturesTaskExpired?: number;
+  approvalSignaturesTaskAvailableAt?: number;
+  taskAmount?: string;
   createdAt?: number;
   updatedAt?: number;
 };
@@ -62,9 +70,11 @@ export function createFakeReferrerBalanceRepository() {
       tokenAddress: input.tokenAddress,
       totalRewardAmount: Types.Decimal128.fromString(input.totalRewardAmount ?? '0'),
       totalWithdrawnAmount: Types.Decimal128.fromString(input.totalWithdrawnAmount ?? '0'),
-      taskId: input.taskId,
-      taskExpiredAt: input.taskExpiredAt,
-      taskCooldown: input.taskCooldown,
+      approvalSignaturesTaskId: input.approvalSignaturesTaskId ?? null,
+      approvalSignaturesTaskExpired: input.approvalSignaturesTaskExpired ?? 0,
+      approvalSignaturesTaskAvailableAt:
+        input.approvalSignaturesTaskAvailableAt ?? availableAtOf(input.approvalSignaturesTaskExpired),
+      taskAmount: input.taskAmount,
       createdAt: input.createdAt ?? now,
       updatedAt: input.updatedAt ?? now,
     };
@@ -118,47 +128,38 @@ export function createFakeReferrerBalanceRepository() {
       },
     ),
 
-    acquireWithdrawTask: mock(
+    reserveApprovalSignatures: mock(
       async (
         referrerWallet: string,
         referrerId: string,
         chainId: string,
         tokenAddress: string,
-        now: number,
-        cooldown: number,
+        data: { taskId: string; expired: number; taskAmount: string },
       ) => {
         const doc = findByKey(referrerWallet, referrerId, chainId, tokenAddress);
-        if (!doc) return null;
-        if (doc.taskCooldown !== undefined && doc.taskCooldown >= now) return null;
-        doc.taskCooldown = cooldown;
-        return touch(doc);
-      },
-    ),
-
-    releaseWithdrawTask: mock(
-      async (referrerWallet: string, referrerId: string, chainId: string, tokenAddress: string) => {
-        const doc = findByKey(referrerWallet, referrerId, chainId, tokenAddress);
-        if (doc) {
-          delete doc.taskCooldown;
-          touch(doc);
+        if (!doc) {
+          throw new AppError({
+            message: `Referrer balance ${referrerWallet} not found`,
+            statusCode: 404,
+            code: 'NOT_FOUND',
+          });
         }
-      },
-    ),
 
-    setWithdrawTask: mock(
-      async (
-        referrerWallet: string,
-        referrerId: string,
-        chainId: string,
-        tokenAddress: string,
-        data: { taskId: string; taskExpiredAt: number; taskCooldown: number },
-      ) => {
-        const doc =
-          findByKey(referrerWallet, referrerId, chainId, tokenAddress) ??
-          insert({ referrerWallet, referrerId, chainId, tokenAddress });
-        doc.taskId = data.taskId;
-        doc.taskExpiredAt = data.taskExpiredAt;
-        doc.taskCooldown = data.taskCooldown;
+        // Mirrors the mongoose filter: the CAS compares the stored cooldown
+        // (expired + grace, frozen at reservation time).
+        const now = Math.floor(Date.now() / 1000);
+        if ((doc.approvalSignaturesTaskAvailableAt ?? 0) > now) {
+          throw new AppError({
+            message: `Referrer balance ${referrerWallet} already has an active approval signatures task`,
+            statusCode: 409,
+            code: 'APPROVAL_ALREADY_PENDING',
+          });
+        }
+
+        doc.approvalSignaturesTaskId = data.taskId;
+        doc.approvalSignaturesTaskExpired = data.expired;
+        doc.approvalSignaturesTaskAvailableAt = availableAtOf(data.expired);
+        doc.taskAmount = data.taskAmount;
         return touch(doc);
       },
     ),

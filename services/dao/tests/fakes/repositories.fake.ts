@@ -1,9 +1,5 @@
 /**
  * In-memory fakes of the dao repositories for unit tests.
- *
- * Проверяем только dao.service.ts, поэтому все репозитории подменены
- * in-memory фейками: ни базы, ни брокера, ни сети. Публичный API каждого
- * фейка повторяет настоящий репозиторий, каждая запись обёрнута в mock().
  */
 import { mock } from 'bun:test';
 import { Types } from 'mongoose';

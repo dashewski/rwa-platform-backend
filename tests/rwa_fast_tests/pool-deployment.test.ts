@@ -1,6 +1,6 @@
 import { expect, test, describe, beforeAll } from "bun:test";
 import { ethers, Wallet, JsonRpcProvider } from "ethers";
-import { FACTORY_ADDRESS, TESTNET_RPC } from "../utils/config";
+import { FACTORY_ADDRESS, HOLD_TOKEN_ADDRESS, TESTNET_RPC } from "../utils/config";
 import { makeGraphQLRequest } from "../utils/graphql/makeGraphQLRequest";
 import {
   CREATE_POOL,
@@ -9,7 +9,7 @@ import {
   UPDATE_POOL_RISK_SCORE,
   REQUEST_POOL_APPROVAL_SIGNATURES,
 } from "../utils/graphql/schema/rwa";
-import { GET_SIGNATURE_TASK } from "../utils/graphql/schema/signers-manager";
+import { GET_VALIDATION_TASK } from "../utils/graphql/schema/validators-pool";
 import { requestHold, requestGas } from "../utils/requestTokens";
 import { readFile, writeFile } from "fs/promises";
 import { join } from "path";
@@ -155,15 +155,15 @@ describe("RWA Pool Operations", () => {
     expect(poolRiskScore).toBeGreaterThanOrEqual(1);
     expect(poolRiskScore).toBeLessThanOrEqual(100);
 
-    // Request signatures for deployment
+    // Request signatures for deployment. feesTokenAddress is the hold token: it keys
+    // the loyalty tier and becomes holdToken in the signed preimage. The wallet/fee
+    // inputs are deprecated and derived server-side.
     const sigResult = await makeGraphQLRequest(
       REQUEST_POOL_APPROVAL_SIGNATURES,
       {
         input: {
           id: poolId,
-          ownerWallet: wallet.address,
-          deployerWallet: wallet.address,
-          createPoolFeeRatio: "100"
+          feesTokenAddress: HOLD_TOKEN_ADDRESS,
         },
       },
       accessToken
@@ -187,7 +187,7 @@ describe("RWA Pool Operations", () => {
     expect(poolData.errors).toBeUndefined();
 
     const taskResult = await makeGraphQLRequest(
-      GET_SIGNATURE_TASK,
+      GET_VALIDATION_TASK,
       {
         input: {
           taskId: poolApprovalSignaturesTaskId,
@@ -197,31 +197,33 @@ describe("RWA Pool Operations", () => {
     );
 
     expect(taskResult.errors).toBeUndefined();
-    expect(taskResult.data.getSignatureTask.completed).toBe(true);
+    expect(taskResult.data.getValidationTask.completed).toBe(true);
 
-    // Request tokens
-    await requestHold(accessToken, 500);
+    // Request tokens: besides the pool's expectedHoldAmount the fee is
+    // expectedHoldAmount * createPoolFeeRatio / 10000 (10% at the default tier).
+    await requestHold(accessToken, 10000);
     await requestGas(accessToken, 0.0035);
     await new Promise(resolve => setTimeout(resolve, 10000));
 
     // Deploy pool contract
-    const signatures = taskResult.data.getSignatureTask.signatures;
-    const signers = signatures.map((sig: any) => ethers.getAddress(sig.signer));
+    const signatures = taskResult.data.getValidationTask.signatures;
+    const signers = signatures.map((sig: any) => ethers.getAddress(sig.validator));
     const signatureValues = signatures.map((sig: any) => sig.signature);
-    const approvalSignaturesExpired = taskResult.data.getSignatureTask.expired;
+    const approvalSignaturesExpired = taskResult.data.getValidationTask.expired;
 
     const factory = new ethers.Contract(
       FACTORY_ADDRESS,
       [
-        "function deployPool(uint256 createPoolFeeRatio, string calldata entityId, address rwa, uint256 expectedHoldAmount, uint256 expectedRwaAmount, uint256 priceImpactPercent, uint256 rewardPercent, uint256 entryPeriodStart, uint256 entryPeriodExpired, uint256 completionPeriodExpired, uint256 entryFeePercent, uint256 exitFeePercent, bool fixedSell, bool allowEntryBurn, bool awaitCompletionExpired, bool floatingOutTranchesTimestamps, uint256[] calldata outgoingTranches, uint256[] calldata outgoingTranchTimestamps, uint256[] calldata incomingTranches, uint256[] calldata incomingTrancheExpired, address[] calldata signers, bytes[] calldata signatures, uint256 expired)"
+        "function deployPool(address holdToken, uint256 createPoolFeeRatio, string calldata entityId, address rwa, uint256 expectedHoldAmount, uint256 expectedRwaAmount, uint256 priceImpactPercent, uint256 rewardPercent, uint256 entryPeriodStart, uint256 entryPeriodExpired, uint256 completionPeriodExpired, uint256 entryFeePercent, uint256 exitFeePercent, bool fixedSell, bool allowEntryBurn, bool awaitCompletionExpired, bool floatingOutTranchesTimestamps, uint256[] calldata outgoingTranches, uint256[] calldata outgoingTranchTimestamps, uint256[] calldata incomingTranches, uint256[] calldata incomingTrancheExpired, address[] calldata signers, bytes[] calldata signatures, uint256 expired)"
       ],
       wallet
     );
 
     const pool = poolData.data.getPool;
     const deployTx = await factory.deployPool(
-      '100',
-      poolId,
+      pool.holdToken,
+      pool.createPoolFeeRatio,
+      pool.id,
       pool.rwaAddress,
       BigInt(pool.expectedHoldAmount),
       BigInt(pool.expectedRwaAmount),

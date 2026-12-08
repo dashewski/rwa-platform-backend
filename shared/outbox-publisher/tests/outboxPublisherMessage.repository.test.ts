@@ -130,13 +130,29 @@ describe('OutboxPublisherMessageRepository (unit, fake model)', () => {
     test('claims the oldest pending row of the exchange and marks it sending', async () => {
       model.state.claimResult = { _id: 'row-1', status: 'sending' };
 
+      const before = Date.now();
       const claimed = await repository.claimNext(EXCHANGE);
+      const after = Date.now();
 
       expect(claimed as unknown).toEqual({ _id: 'row-1', status: 'sending' });
       expect(model.state.claimCalls).toHaveLength(1);
 
       const call = model.state.claimCalls[0];
-      expect(call.filter).toEqual({ status: 'pending', exchange: EXCHANGE });
+      // A row is claimable when it never had a backoff stamp or that stamp has passed.
+      const filter = call.filter as {
+        status: string;
+        exchange: string;
+        $or: [{ nextAttemptAt: { $exists: boolean } }, { nextAttemptAt: { $lte: Date } }];
+      };
+      expect(filter.status).toBe('pending');
+      expect(filter.exchange).toBe(EXCHANGE);
+      expect(filter.$or[0]).toEqual({ nextAttemptAt: { $exists: false } });
+
+      const gate = filter.$or[1].nextAttemptAt.$lte;
+      expect(gate).toBeInstanceOf(Date);
+      expect(gate.getTime()).toBeGreaterThanOrEqual(before);
+      expect(gate.getTime()).toBeLessThanOrEqual(after);
+
       expect(call.update).toEqual({ $set: { status: 'sending' } });
       expect(call.options).toEqual({ sort: { _id: 1 }, new: true });
     });
@@ -156,7 +172,15 @@ describe('OutboxPublisherMessageRepository (unit, fake model)', () => {
     test('another exchange never claims rows of the first one', async () => {
       await repository.claimNext(OTHER_EXCHANGE);
 
-      expect(model.state.claimCalls[0].filter).toEqual({ status: 'pending', exchange: OTHER_EXCHANGE });
+      const filter = model.state.claimCalls[0].filter as {
+        status: string;
+        exchange: string;
+        $or: [{ nextAttemptAt: { $exists: boolean } }, { nextAttemptAt: { $lte: Date } }];
+      };
+      expect(filter.status).toBe('pending');
+      expect(filter.exchange).toBe(OTHER_EXCHANGE);
+      expect(filter.$or[0]).toEqual({ nextAttemptAt: { $exists: false } });
+      expect(filter.$or[1].nextAttemptAt.$lte).toBeInstanceOf(Date);
     });
   });
 
@@ -182,27 +206,42 @@ describe('OutboxPublisherMessageRepository (unit, fake model)', () => {
       const id = new Types.ObjectId();
       model.state.markAttemptResult = { _id: id, attempts: 2, status: 'sending' };
 
-      const updated = await repository.markAttemptFailed(id, 5);
+      const before = Date.now();
+      const updated = await repository.markAttemptFailed(id, 5, 30);
+      const after = Date.now();
 
       expect(updated as unknown).toEqual({ _id: id, attempts: 2, status: 'sending' });
       const call = model.state.markAttemptCalls[0];
       expect(call.filter).toEqual({ _id: id });
       expect(call.update).toEqual([
         { $set: { attempts: { $add: ['$attempts', 1] } } },
-        { $set: { status: { $cond: [{ $gte: ['$attempts', 5] }, 'failed', 'sending'] } } },
+        {
+          $set: {
+            status: { $cond: [{ $gte: ['$attempts', 5] }, 'failed', 'sending'] },
+            nextAttemptAt: expect.any(Date),
+          },
+        },
       ]);
       expect(call.options).toEqual({ new: true });
+
+      // The next claim is pushed back by exactly retryDelaySeconds.
+      const { nextAttemptAt } = (call.update as Array<{ $set: { nextAttemptAt: Date } }>)[1].$set;
+      expect(nextAttemptAt.getTime()).toBeGreaterThanOrEqual(before + 30_000);
+      expect(nextAttemptAt.getTime()).toBeLessThanOrEqual(after + 30_000);
     });
 
     test('the pipeline flips the row to failed once attempts reach maxAttempts', async () => {
       const id = new Types.ObjectId();
       model.state.markAttemptResult = { _id: id, attempts: 5, status: 'failed' };
 
-      const updated = await repository.markAttemptFailed(id, 5);
+      const updated = await repository.markAttemptFailed(id, 5, 30);
 
       expect(updated?.status).toBe('failed');
       expect((model.state.markAttemptCalls[0].update as unknown[])[1]).toEqual({
-        $set: { status: { $cond: [{ $gte: ['$attempts', 5] }, 'failed', 'sending'] } },
+        $set: {
+          status: { $cond: [{ $gte: ['$attempts', 5] }, 'failed', 'sending'] },
+          nextAttemptAt: expect.any(Date),
+        },
       });
     });
 
@@ -210,7 +249,7 @@ describe('OutboxPublisherMessageRepository (unit, fake model)', () => {
       const id = new Types.ObjectId();
       model.state.markAttemptResult = { _id: id, attempts: 1000, status: 'sending' };
 
-      await repository.markAttemptFailed(id, Number.POSITIVE_INFINITY);
+      await repository.markAttemptFailed(id, Number.POSITIVE_INFINITY, 30);
 
       const pipeline = model.state.markAttemptCalls[0].update as Array<{ $set: Record<string, unknown> }>;
       expect(pipeline[1].$set.status).toEqual({
@@ -222,7 +261,7 @@ describe('OutboxPublisherMessageRepository (unit, fake model)', () => {
     test('a missing row yields null (the caller treats it as "nothing to fail")', async () => {
       model.state.markAttemptResult = null;
 
-      expect(await repository.markAttemptFailed(new Types.ObjectId(), 3)).toBeNull();
+      expect(await repository.markAttemptFailed(new Types.ObjectId(), 3, 30)).toBeNull();
     });
   });
 

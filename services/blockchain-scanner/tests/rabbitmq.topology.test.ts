@@ -21,7 +21,7 @@ import { RabbitMQClient as DaoClient } from '../../dao/src/clients/rabbitmq.clie
 import { RabbitMQClient as LoyaltyClient } from '../../loyalty/src/clients/rabbitmq.client';
 import { RabbitMQClient as PortfolioClient } from '../../portfolio/src/clients/rabbitmq.client';
 
-type ExchangeConfig = { isSync: boolean; concurrency: number; maxAttempts: number };
+type ExchangeConfig = { isSync: boolean; concurrency: number; maxAttempts: number; retryDelaySeconds: number };
 
 const uri = 'amqp://guest:guest@localhost:5672';
 const client = new RabbitMQClient(uri, '97');
@@ -30,7 +30,7 @@ const outbox = new OutboxPublisherDaemon({} as never, client);
 const config = (outbox as unknown as { exchangesConfig: Record<string, ExchangeConfig> }).exchangesConfig;
 
 /** Events the EventEmitter contract declares but no consumer binds today. */
-const UNCONSUMED_EVENTS = ['Initialized', 'PlatformToken_Transfer', 'ReferralTreasury_EmergencyWithdrawn', 'Upgraded'];
+const UNCONSUMED_EVENTS = ['Initialized', 'ReferralTreasury_EmergencyWithdrawn', 'Upgraded'];
 
 describe('blockchain-scanner RabbitMQ topology', () => {
   test('declares the blockchain events exchange with the unrouted quarantine flag', () => {
@@ -57,6 +57,7 @@ describe('blockchain-scanner RabbitMQ topology', () => {
       isSync: true,
       concurrency: 1,
       maxAttempts: Number.POSITIVE_INFINITY,
+      retryDelaySeconds: 0,
     });
   });
 
@@ -85,7 +86,7 @@ describe('blockchain-scanner RabbitMQ topology', () => {
     expect([...consumed].filter((event) => !declared.has(event))).toEqual([]);
   });
 
-  test('the ABI declares exactly four events with no consumer — they land in the quarantine queue', () => {
+  test('the ABI declares exactly three events with no consumer — they land in the quarantine queue', () => {
     const declared = EventEmitterABI.abi.filter((item) => item.type === 'event').map((item) => item.name as string);
     const consumed = new Set<string>([
       ...new RwaClient(uri, ['97']).getTopologyDefinition().queues['blockchain.97.events.rwa'].bindings[

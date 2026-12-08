@@ -10,6 +10,11 @@ import { mock } from 'bun:test';
 import { Types } from 'mongoose';
 import { AppError } from '@shared/errors/app-errors';
 
+/** Mirrors the repository $set: the reclaim time is frozen at reservation time. */
+const GRACE_SECONDS = 300;
+const availableAtOf = (expired?: number | null) =>
+  expired === undefined || expired === null ? 0 : expired + GRACE_SECONDS;
+
 export type FakeBusinessDoc = {
   _id: Types.ObjectId;
   ownerId: string;
@@ -26,6 +31,7 @@ export type FakeBusinessDoc = {
   fileId?: string;
   approvalSignaturesTaskId?: string;
   approvalSignaturesTaskExpired?: number;
+  approvalSignaturesTaskAvailableAt?: number;
   createRWAFee?: string;
   deployFeeToken?: string;
   riskScoreEvaluationProcess: boolean;
@@ -55,6 +61,7 @@ export type UpdateBusinessInput = Partial<
     | 'riskScore'
     | 'approvalSignaturesTaskId'
     | 'approvalSignaturesTaskExpired'
+    | 'approvalSignaturesTaskAvailableAt'
     | 'riskScoreEvaluationProcess'
     | 'riskScoreEvaluationStartedAt'
     | 'country'
@@ -87,6 +94,7 @@ export function createFakeBusinessRepository() {
         socials: [],
         paused: false,
         approvalSignaturesTaskExpired: 0,
+        approvalSignaturesTaskAvailableAt: 0,
         riskScoreEvaluationProcess: false,
         riskScoreEvaluationStartedAt: 0,
         ...data,
@@ -105,7 +113,16 @@ export function createFakeBusinessRepository() {
       // Spread semantics: an explicit `undefined` in `data` sets the key to
       // undefined in the fake (mongoose itself may ignore undefined update
       // keys; tests assert the forwarded call arguments for such flows).
-      const next: FakeBusinessDoc = { ...doc, ...data, updatedAt: Math.floor(Date.now() / 1000) };
+      // `expired` moves the stored cooldown with it, exactly like reserveApprovalSignatures.
+      const next: FakeBusinessDoc = {
+        ...doc,
+        ...data,
+        ...(data.approvalSignaturesTaskExpired !== undefined &&
+        data.approvalSignaturesTaskAvailableAt === undefined
+          ? { approvalSignaturesTaskAvailableAt: availableAtOf(data.approvalSignaturesTaskExpired) }
+          : {}),
+        updatedAt: Math.floor(Date.now() / 1000),
+      };
       store.set(id, next);
       return next;
     }),
@@ -136,6 +153,7 @@ export function createFakeBusinessRepository() {
       async (
         id: string,
         data: {
+          taskId: string;
           expired: number;
           createRWAFee: string;
           deployFeeToken: string;
@@ -146,10 +164,11 @@ export function createFakeBusinessRepository() {
         const doc = store.get(id);
         if (!doc) throw notFound(id);
 
-        // Mirrors the mongoose filter: only a free or expired reservation is
-        // claimable, and a deployed business is never claimable.
+        // Mirrors the mongoose filter: the CAS compares the stored cooldown
+        // (expired + grace, frozen at reservation time), and a deployed business
+        // is never claimable.
         const now = Math.floor(Date.now() / 1000);
-        const free = (doc.approvalSignaturesTaskExpired ?? 0) <= now;
+        const free = (doc.approvalSignaturesTaskAvailableAt ?? 0) <= now;
         if (doc.tokenAddress !== undefined || !free) {
           throw new AppError({
             message: `Business ${id} already has an active approval signatures task`,
@@ -160,7 +179,9 @@ export function createFakeBusinessRepository() {
 
         const next: FakeBusinessDoc = {
           ...doc,
+          approvalSignaturesTaskId: data.taskId,
           approvalSignaturesTaskExpired: data.expired,
+          approvalSignaturesTaskAvailableAt: availableAtOf(data.expired),
           createRWAFee: data.createRWAFee,
           deployFeeToken: data.deployFeeToken,
           deployerWallet: data.deployerWallet,

@@ -16,8 +16,8 @@ export const addMember: MutationResolvers['addMember'] = async (_parent, { input
   if (company.ownerId !== user.id) {
     throw new AppError({
       message: 'Only company owner can add members',
-      statusCode: 502,
-      code: 'UPSTREAM_ERROR',
+      statusCode: 403,
+      code: 'FORBIDDEN',
     });
   }
 

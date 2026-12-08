@@ -200,24 +200,24 @@ describe("DAO Flow", () => {
         const massAddresses = await Promise.all(massVoters.map((voter) => voter.getAddress()));
         const allStakers = [user1.address, user2.address, ...massAddresses]; // dao stores checksummed addresses
         const result = await makeGraphQLRequest(GET_STAKING, {
-            input: { filter: { staker: { $in: allStakers } } }
+            input: { filter: { user: { $in: allStakers } } }
         }, accessTokenUser1);
         
         expect(result.errors).toBeUndefined();
-        expect(result.data.getStaking).toBeArray();
-        expect(result.data.getStaking.length).toBe(10);
+        expect(result.data.getDaoUsers).toBeArray();
+        expect(result.data.getDaoUsers.length).toBe(10);
 
-        const user1Stake = result.data.getStaking.find((s:any) => s.staker.toLowerCase() === user1.address.toLowerCase());
-        const user2Stake = result.data.getStaking.find((s:any) => s.staker.toLowerCase() === user2.address.toLowerCase());
+        const user1Stake = result.data.getDaoUsers.find((s:any) => s.user.toLowerCase() === user1.address.toLowerCase());
+        const user2Stake = result.data.getDaoUsers.find((s:any) => s.user.toLowerCase() === user2.address.toLowerCase());
 
-        expect(user1Stake.amount).toBe(ethers.parseEther("1000000").toString());
+        expect(user1Stake.platformTokenStakedAmount).toBe(ethers.parseEther("1000000").toString());
         expect(user1Stake.chainId).toBe(chainId);
-        expect(user2Stake.amount).toBe(ethers.parseEther("1000").toString());
+        expect(user2Stake.platformTokenStakedAmount).toBe(ethers.parseEther("1000").toString());
         expect(user2Stake.chainId).toBe(chainId);
 
         for (const massAddress of massAddresses) {
-            const massStake = result.data.getStaking.find((s:any) => s.staker.toLowerCase() === massAddress.toLowerCase());
-            expect(massStake.amount).toBe(ethers.parseEther("1000000").toString());
+            const massStake = result.data.getDaoUsers.find((s:any) => s.user.toLowerCase() === massAddress.toLowerCase());
+            expect(massStake.platformTokenStakedAmount).toBe(ethers.parseEther("1000000").toString());
             expect(massStake.chainId).toBe(chainId);
         }
     });
@@ -232,7 +232,7 @@ describe("DAO Flow", () => {
         expect(result.errors).toBeUndefined();
         expect(result.data.getStakingHistory).toBeArray();
         expect(result.data.getStakingHistory.length).toBe(10);
-        expect(result.data.getStakingHistory.every((h: any) => h.operation === 'staked')).toBe(true);
+        expect(result.data.getStakingHistory.every((h: any) => h.type === 'stake')).toBe(true);
         expect(result.data.getStakingHistory.every((h: any) => h.chainId === chainId)).toBe(true);
         expect(result.data.getStakingHistory.every((h: any) => typeof h.transactionHash === 'string')).toBe(true);
     });
@@ -250,7 +250,8 @@ describe("DAO Flow", () => {
         expect(proposal.proposalId).toBe(proposalId);
         expect(proposal.proposer.toLowerCase()).toBe(user1.address.toLowerCase());
         expect(proposal.description).toBe("Test Proposal");
-        expect(proposal.state).toBe("executed");
+        expect(proposal.executed).toBe(true);
+        expect(proposal.cancelled).toBe(false);
         expect(proposal.chainId).toBe(chainId);
     });
 
@@ -261,28 +262,26 @@ describe("DAO Flow", () => {
         }, accessTokenUser1);
 
         expect(result.errors).toBeUndefined();
-        expect(result.data.getVotes).toBeArray();
-        expect(result.data.getVotes.length).toBe(10);
+        expect(result.data.getProposalVotes).toBeArray();
+        expect(result.data.getProposalVotes.length).toBe(10);
 
-        const vote1 = result.data.getVotes.find((v: any) => v.voterWallet.toLowerCase() === user1.address.toLowerCase());
-        const vote2 = result.data.getVotes.find((v: any) => v.voterWallet.toLowerCase() === user2.address.toLowerCase());
+        const vote1 = result.data.getProposalVotes.find((v: any) => v.voter.toLowerCase() === user1.address.toLowerCase());
+        const vote2 = result.data.getProposalVotes.find((v: any) => v.voter.toLowerCase() === user2.address.toLowerCase());
 
         expect(vote1.support).toBe(true);
         expect(vote1.weight).toBe(ethers.parseEther("1000000").toString());
         expect(vote1.reason).toBe("I support this!");
         expect(vote1.chainId).toBe(chainId);
-        expect(vote1.governanceAddress.toLowerCase()).toBe(GOVERNANCE_ADDRESS.toLowerCase());
-        expect(vote1.voterWallet.toLowerCase()).toBe(user1.address.toLowerCase());
+        expect(vote1.voter.toLowerCase()).toBe(user1.address.toLowerCase());
 
         expect(vote2.support).toBe(false);
         expect(vote2.weight).toBe(ethers.parseEther("1000").toString());
         expect(vote2.reason).toBe("I do not support this.");
         expect(vote2.chainId).toBe(chainId);
-        expect(vote2.governanceAddress.toLowerCase()).toBe(GOVERNANCE_ADDRESS.toLowerCase());
-        expect(vote2.voterWallet.toLowerCase()).toBe(user2.address.toLowerCase());
+        expect(vote2.voter.toLowerCase()).toBe(user2.address.toLowerCase());
 
         for (const massAddress of massAddresses) {
-            const massVote = result.data.getVotes.find((v: any) => v.voterWallet.toLowerCase() === massAddress.toLowerCase());
+            const massVote = result.data.getProposalVotes.find((v: any) => v.voter.toLowerCase() === massAddress.toLowerCase());
             expect(massVote.support).toBe(true);
             expect(massVote.weight).toBe(ethers.parseEther("1000000").toString());
             expect(massVote.chainId).toBe(chainId);
@@ -308,8 +307,8 @@ describe("DAO Flow", () => {
     test("should get empty array for treasury withdraws", async () => {
         const result = await makeGraphQLRequest(GET_TREASURY_WITHDRAWS, {}, accessTokenUser1);
         expect(result.errors).toBeUndefined();
-        expect(result.data.getTreasuryWithdraws).toBeArray();
-        expect(result.data.getTreasuryWithdraws.length).toBe(0);
+        expect(result.data.getTreasuryWithdrawals).toBeArray();
+        expect(result.data.getTreasuryWithdrawals.length).toBe(0);
     });
 
     // --------------------------------------------------------------------
@@ -354,10 +353,10 @@ describe("DAO Flow", () => {
 
     async function readStakingRecord(staker: string) {
         const result = await makeGraphQLRequest(GET_STAKING, {
-            input: { filter: { staker: { $eq: staker } } }
+            input: { filter: { user: { $eq: staker } } }
         }, accessTokenUser1);
         expect(result.errors).toBeUndefined();
-        return result.data.getStaking[0];
+        return result.data.getDaoUsers[0];
     }
 
     test("S1: the staking record mirrors the chain through stake, partial and full unstake", async () => {
@@ -374,41 +373,36 @@ describe("DAO Flow", () => {
         await indexWait();
 
         const afterStake = await readStakingRecord(addr9);
-        // The stored amount is the absolute newVotingPower == the on-chain stakedAmount.
-        expect(afterStake.amount).toBe((await staking9.stakedAmount(addr9)).toString());
-        expect(afterStake.amount).toBe(ethers.parseEther("100000").toString());
+        // The stored amount mirrors stakedAmount[user] in the contract.
+        expect(afterStake.platformTokenStakedAmount).toBe((await staking9.stakedAmount(addr9)).toString());
+        expect(afterStake.platformTokenStakedAmount).toBe(ethers.parseEther("100000").toString());
         // No votes yet -> no voting lock.
-        expect(afterStake.unlockTimestamp).toBe(0);
-        expect(afterStake.lastStakeTimestamp).toBe(Number(await staking9.stakingTimestamp(addr9)));
+        expect(afterStake.stakingLockTimestamp).toBe(0);
 
-        // Partial unstake: the remainder is reinvested and the contract resets
-        // stakingTimestamp, so lastStakeTimestamp moves with the block time.
+        // Partial unstake: the remainder stays staked.
         await (await staking9.unstake(ethers.parseEther("40000"))).wait();
         await indexWait();
-        const tsBeforeFullExit = afterStake.lastStakeTimestamp;
         const afterPartial = await readStakingRecord(addr9);
-        expect(afterPartial.amount).toBe((await staking9.stakedAmount(addr9)).toString());
-        expect(afterPartial.amount).toBe(ethers.parseEther("60000").toString());
-        expect(afterPartial.lastStakeTimestamp).toBe(Number(await staking9.stakingTimestamp(addr9)));
-        expect(afterPartial.lastStakeTimestamp).toBeGreaterThanOrEqual(tsBeforeFullExit);
+        expect(afterPartial.platformTokenStakedAmount).toBe((await staking9.stakedAmount(addr9)).toString());
+        expect(afterPartial.platformTokenStakedAmount).toBe(ethers.parseEther("60000").toString());
+        expect(afterPartial.stakingLockTimestamp).toBe(0);
 
-        // Full exit: the amount zeroes out and lastStakeTimestamp is left untouched.
+        // Full exit: the amount zeroes out.
         await (await staking9.unstake(ethers.parseEther("60000"))).wait();
         await indexWait();
         const afterFull = await readStakingRecord(addr9);
-        expect(afterFull.amount).toBe("0");
+        expect(afterFull.platformTokenStakedAmount).toBe("0");
         expect((await staking9.stakedAmount(addr9)).toString()).toBe("0");
-        expect(afterFull.lastStakeTimestamp).toBe(afterPartial.lastStakeTimestamp);
 
-        // History: staked + two unstakes, with rewards and block numbers.
+        // History: stake + two unstakes, each with its own delta and post-event stake.
         const history = await makeGraphQLRequest(GET_STAKING_HISTORY, {
             input: { filter: { staker: { $eq: addr9 } } }
         }, accessTokenUser1);
         expect(history.errors).toBeUndefined();
         expect(history.data.getStakingHistory.length).toBe(3);
-        expect(history.data.getStakingHistory.map((h: any) => h.operation).sort()).toEqual(["staked", "unstaked", "unstaked"]);
+        expect(history.data.getStakingHistory.map((h: any) => h.type).sort()).toEqual(["stake", "unstake", "unstake"]);
         for (const row of history.data.getStakingHistory) {
-            expect(typeof row.rewards).toBe("string");
+            expect(typeof row.newVotingPower).toBe("string");
             expect(typeof row.blockNumber).toBe("number");
         }
         console.log("[S1] stake/unstake mirror verified for", addr9);
@@ -429,9 +423,11 @@ describe("DAO Flow", () => {
         expect(result.errors).toBeUndefined();
         expect(result.data.getProposals.length).toBe(1);
         const proposal = result.data.getProposals[0];
-        expect(proposal.state).toBe("canceled");
-        expect(proposal.canceller.toLowerCase()).toBe(user1.address.toLowerCase());
-        console.log("[S2] self-cancel indexed, canceller =", proposal.canceller);
+        expect(proposal.cancelled).toBe(true);
+        expect(proposal.executed).toBe(false);
+        // The canceller address is not persisted: processProposalCancelled only
+        // flips the boolean and drops event.data.canceller.
+        console.log("[S2] self-cancel indexed");
     });
 
     test("S3: a proposal below the quorum stays pending", async () => {
@@ -449,7 +445,8 @@ describe("DAO Flow", () => {
             input: { filter: { proposalId: { $eq: s3Id } } }
         }, accessTokenUser1);
         expect(result.errors).toBeUndefined();
-        expect(result.data.getProposals[0].state).toBe("pending");
+        expect(result.data.getProposals[0].executed).toBe(false);
+        expect(result.data.getProposals[0].cancelled).toBe(false);
 
         const onChain = await governance.proposals(s3Id);
         expect(onChain.executed).toBe(false);
@@ -515,9 +512,9 @@ describe("DAO Flow", () => {
 
         const withdraws = await makeGraphQLRequest(GET_TREASURY_WITHDRAWS, {}, accessTokenUser1);
         expect(withdraws.errors).toBeUndefined();
-        expect(withdraws.data.getTreasuryWithdraws.length).toBe(1);
-        const withdrawal = withdraws.data.getTreasuryWithdraws[0];
-        expect(withdrawal.recipient.toLowerCase()).toBe(user1.address.toLowerCase());
+        expect(withdraws.data.getTreasuryWithdrawals.length).toBe(1);
+        const withdrawal = withdraws.data.getTreasuryWithdrawals[0];
+        expect(withdrawal.to.toLowerCase()).toBe(user1.address.toLowerCase());
         expect(withdrawal.token.toLowerCase()).toBe(HOLD_TOKEN_ADDRESS.toLowerCase());
         expect(withdrawal.amount).toBe(ethers.parseEther("1").toString());
         expect(withdrawal.isNative).toBe(false);
@@ -565,7 +562,7 @@ describe("DAO Flow", () => {
 
         // The cancelled withdrawal never executed: only S4's withdrawal exists.
         const withdraws = await makeGraphQLRequest(GET_TREASURY_WITHDRAWS, {}, accessTokenUser1);
-        expect(withdraws.data.getTreasuryWithdraws.length).toBe(1);
+        expect(withdraws.data.getTreasuryWithdrawals.length).toBe(1);
         console.log("[S5] cancelled task indexed as cancelled");
 
         await provider.send("hardhat_stopImpersonatingAccount", [GOVERNANCE_ADDRESS]);
@@ -602,13 +599,13 @@ describe("DAO Flow", () => {
         expect(result.errors).toBeUndefined();
         expect(result.data.getProposals.length).toBe(1);
         const proposal = result.data.getProposals[0];
-        expect(proposal.state).toBe("canceled");
-        expect(proposal.canceller.toLowerCase()).toBe(GOVERNANCE_ADDRESS.toLowerCase());
+        expect(proposal.cancelled).toBe(true);
+        expect(proposal.executed).toBe(false);
 
         const onChain = await governance.proposals(s6Id);
         expect(onChain.cancelled).toBe(true);
         expect(onChain.votesAgainst).toBeGreaterThanOrEqual(ethers.parseEther("8400000"));
-        console.log("[S6] auto-cancel indexed, canceller =", proposal.canceller);
+        console.log("[S6] auto-cancel indexed");
     });
 
 });

@@ -4,10 +4,10 @@ import { AppError } from '@shared/errors/app-errors';
 import type { IBusinessEntity } from '../models/entity/business.entity';
 
 import { OpenRouterClient } from '@shared/openrouter/client';
-import { ethers } from 'ethers';
 import mongoose from 'mongoose';
 import type { SortOrder } from 'mongoose';
-import type { SignersManagerClient, ValidatorsPoolClient } from '../clients/eden.clients';
+import type { OutboxPublisherService } from '@shared/outbox-publisher';
+import type { RabbitMQClient } from '../clients/rabbitmq.client';
 import { TraceDecorator } from '@shared/monitoring/src/traceDecorator';
 import { MetricsDecorator } from '@shared/monitoring/src/metricsDecorator';
 import { LogDecorator } from '@shared/monitoring/src/logDecorator';
@@ -19,16 +19,11 @@ interface NetworkConfig {
   factoryAddress: string;
 }
 
-// An evaluation stuck "in progress" longer than this (seconds) is considered
-// stale - its request or result was lost on the way - and may be requested again.
-const EVALUATION_STALE_AFTER_SECONDS = 60 * 60;
-
 export class BusinessService {
   constructor(
     private readonly businessRepository: BusinessRepository,
     private readonly openRouterClient: OpenRouterClient,
-    private readonly signersManagerClient: SignersManagerClient,
-    private readonly validatorsPoolClient: ValidatorsPoolClient,
+    private readonly outboxPublisher: OutboxPublisherService<RabbitMQClient>,
     private readonly supportedNetworks: NetworkConfig[],
     private readonly openRouterModel: string,
     private readonly filesBaseUrl: string,
@@ -38,38 +33,6 @@ export class BusinessService {
 
   private isChainIdSupported(chainId: string): boolean {
     return this.supportedNetworks.some((network) => network.chainId === chainId);
-  }
-
-  private generateMessageHash(
-    chainId: string,
-    factoryAddress: string,
-    deployerWallet: string,
-    deployFeeToken: string,
-    createRWAFee: string,
-    entityId: string,
-    entityOwnerId: string,
-    entityOwnerType: string,
-    owner: string,
-    expired: number,
-  ): string {
-    const paramsHash = ethers.solidityPackedKeccak256(
-      ['uint256', 'address', 'address', 'string', 'address', 'uint256', 'string', 'string', 'string', 'address', 'uint256'],
-      [
-        BigInt(chainId),
-        ethers.getAddress(factoryAddress),
-        ethers.getAddress(deployerWallet),
-        'deployRWA',
-        ethers.getAddress(deployFeeToken),
-        BigInt(createRWAFee),
-        entityId,
-        entityOwnerId,
-        entityOwnerType,
-        ethers.getAddress(owner),
-        BigInt(expired),
-      ],
-    );
-
-    return paramsHash;
   }
 
   private async generateBusinessFields(description: string) {
@@ -250,9 +213,25 @@ Response format:
       entityType: 'business',
       ...(params.updateData.chainId !== undefined && { chainId: params.updateData.chainId }),
     });
+
+    if (
+      params.updateData.chainId !== undefined &&
+      !this.isChainIdSupported(params.updateData.chainId)
+    ) {
+      throw new AppError({
+        message: `Chain ID ${params.updateData.chainId} is not supported`,
+        statusCode: 403,
+        code: 'NOT_ALLOWED',
+      });
+    }
+
     const business = await this.businessRepository.findById(params.id);
 
-    if (business.approvalSignaturesTaskId) {
+    const now = Math.floor(Date.now() / 1000);
+    if (
+      business.approvalSignaturesTaskId &&
+      (business.approvalSignaturesTaskExpired ?? 0) > now
+    ) {
       const immutableFields = ['chainId'];
 
       for (const field of immutableFields) {
@@ -333,7 +312,6 @@ Response format:
   @LogDecorator({
     args: (a) => ({
       id: a[0].id,
-      ownerWallet: a[0].ownerWallet,
       deployerWallet: a[0].deployerWallet,
       createRWAFee: a[0].createRWAFee,
       deployFeeToken: a[0].deployFeeToken,
@@ -352,168 +330,38 @@ Response format:
       ownerWallet: params.ownerWallet,
       deployerWallet: params.deployerWallet,
     });
-    const business = await this.businessRepository.findById(params.id);
-
-    if (business.approvalSignaturesTaskId) {
-      throw new AppError({
-        message: 'Business already has an active approval signatures task',
-        statusCode: 403,
-        code: 'NOT_ALLOWED',
-      });
-    }
 
     const now = Math.floor(Date.now() / 1000);
     const expired = now + 86400; // 24 hours
+    const taskId = new mongoose.Types.ObjectId().toString();
 
-    const network = this.supportedNetworks.find((n) => n.chainId === business.chainId);
-    if (!network) {
-      throw new AppError({
-        message: `Network configuration not found for chain ID ${business.chainId}`,
-        statusCode: 404,
-        code: 'NOT_FOUND',
+    await mongoose.connection.transaction(async () => {
+      const business = await this.businessRepository.reserveApprovalSignatures(params.id, {
+        taskId,
+        expired,
+        createRWAFee: params.createRWAFee,
+        deployFeeToken: params.deployFeeToken,
+        deployerWallet: params.deployerWallet,
+        ownerWallet: params.ownerWallet,
       });
-    }
 
-    const messageHash = this.generateMessageHash(
-      business.chainId,
-      network.factoryAddress,
-      params.deployerWallet,
-      params.deployFeeToken,
-      params.createRWAFee,
-      params.id,
-      business.ownerId,
-      business.ownerType,
-      params.ownerWallet,
-      expired,
-    );
-
-    const taskResponse = await this.signersManagerClient.createSignatureTask.post({
-      ownerId: business.ownerId,
-      ownerType: business.ownerType,
-      hash: messageHash,
-      expired,
-      requiredSignatures: 3,
-    });
-
-    if (taskResponse.error) throw taskResponse.error;
-
-    const taskId = taskResponse.data.id;
-
-    await this.businessRepository.updateBusiness(params.id, {
-      approvalSignaturesTaskId: taskId,
-      approvalSignaturesTaskExpired: expired,
-      createRWAFee: params.createRWAFee,
-      deployFeeToken: params.deployFeeToken,
+      await this.outboxPublisher.publish(
+        this.outboxPublisher.rabbitClient.getValidationExchange(),
+        'create',
+        {
+          taskId,
+          method: 'DEPLOY_BUSINESS',
+          target: params.id,
+          ownerId: business.ownerId,
+          ownerType: business.ownerType,
+          requiredSignatures: 3,
+          expired,
+        },
+        taskId,
+      );
     });
 
     return { taskId, fee: params.createRWAFee };
-  }
-
-  @TraceDecorator()
-  @MetricsDecorator()
-  @LogDecorator({
-    args: (a) => ({
-      id: a[0].id,
-      deployerWallet: a[0].deployerWallet,
-      createRWAFee: a[0].createRWAFee,
-      deployFeeToken: a[0].deployFeeToken,
-    }),
-  })
-  async requestApprovalSignatures2(params: {
-    id: string;
-    ownerWallet: string;
-    deployerWallet: string;
-    createRWAFee: string;
-    deployFeeToken: string;
-  }) {
-    setSpanAttributes({
-      entityId: params.id,
-      entityType: 'business',
-      ownerWallet: params.ownerWallet,
-      deployerWallet: params.deployerWallet,
-    });
-
-    // 1. Захват резерва. Одна атомарная запись: кто первый - тот и продолжает,
-    // остальные одновременные заявки здесь отсекаются.
-    const now = Math.floor(Date.now() / 1000);
-    const expired = now + 86400; // 24 hours
-
-    const business = await this.businessRepository.reserveApprovalSignatures(params.id, {
-      expired,
-      createRWAFee: params.createRWAFee,
-      deployFeeToken: params.deployFeeToken,
-      deployerWallet: params.deployerWallet,
-      ownerWallet: params.ownerWallet,
-    });
-
-    const network = this.supportedNetworks.find((n) => n.chainId === business.chainId);
-    if (!network) {
-      throw new AppError({
-        message: `Network configuration not found for chain ID ${business.chainId}`,
-        statusCode: 404,
-        code: 'NOT_FOUND',
-      });
-    }
-
-    // 2. Задача в пуле валидаторов. Пул знает только метод и цель: остальные
-    // поля preimage валидатор читает сам из rwa в момент подписи.
-    const taskResponse = await this.validatorsPoolClient.createValidationTask.post({
-      method: 'DEPLOY_BUSINESS',
-      target: params.id,
-      ownerId: business.ownerId,
-      ownerType: business.ownerType,
-      requiredSignatures: 3,
-      expired,
-    });
-
-    if (taskResponse.error) throw taskResponse.error;
-
-    const taskId = taskResponse.data.id;
-
-    // 3. Запись id задачи в уже захваченный резерв. Условие по expired:
-    // если резерв успел истечь и его перехватили, документ не перезапишется.
-    await this.businessRepository.saveApprovalSignaturesTaskId(params.id, expired, taskId);
-
-    return { taskId, fee: params.createRWAFee };
-  }
-
-  @TraceDecorator()
-  @MetricsDecorator()
-  @LogDecorator({
-    args: (a) => ({ id: a[0] }),
-  })
-  async rejectApprovalSignatures(id: string) {
-    setSpanAttributes({ entityId: id, entityType: 'business' });
-    const business = await this.businessRepository.findById(id);
-
-    if (business.tokenAddress) {
-      throw new AppError({
-        message: 'Business already deployed!',
-        statusCode: 403,
-        code: 'NOT_ALLOWED',
-      });
-    }
-
-    if (!business.approvalSignaturesTaskId || !business.approvalSignaturesTaskExpired) {
-      throw new AppError({
-        message: 'Business has no active approval signatures task',
-        statusCode: 403,
-        code: 'NOT_ALLOWED',
-      });
-    }
-
-    const now = Math.floor(Date.now() / 1000);
-    if (now <= business.approvalSignaturesTaskExpired + 60) {
-      throw new AppError({
-        message: 'Cannot reject approval signatures before expiration',
-        statusCode: 403,
-        code: 'NOT_ALLOWED',
-      });
-    }
-
-    await this.businessRepository.updateBusiness(id, {
-      approvalSignaturesTaskId: undefined,
-    });
   }
 
   @TraceDecorator()
@@ -589,6 +437,7 @@ Response format:
       deployerWallet: business.deployerWallet ?? undefined,
       approvalSignaturesTaskId: business.approvalSignaturesTaskId ?? undefined,
       approvalSignaturesTaskExpired: business.approvalSignaturesTaskExpired ?? undefined,
+      approvalSignaturesTaskAvailableAt: business.approvalSignaturesTaskAvailableAt ?? 0,
       createRWAFee: business.createRWAFee ?? undefined,
       deployFeeToken: business.deployFeeToken ?? undefined,
       country: business.country ?? undefined,

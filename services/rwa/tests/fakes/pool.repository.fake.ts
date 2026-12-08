@@ -22,6 +22,11 @@ export type FakeIncomingTranche = {
   returnedAmount: string;
 };
 
+/** Mirrors the repository $set: the reclaim time is frozen at reservation time. */
+const GRACE_SECONDS = 300;
+const availableAtOf = (expired?: number | null) =>
+  expired === undefined || expired === null ? 0 : expired + GRACE_SECONDS;
+
 export type FakePoolDoc = {
   _id: Types.ObjectId;
   ownerId: string;
@@ -74,6 +79,9 @@ export type FakePoolDoc = {
   lastCompletedIncomingTranche: number;
   approvalSignaturesTaskId?: string | null;
   approvalSignaturesTaskExpired?: number | null;
+  approvalSignaturesTaskAvailableAt?: number;
+  createPoolFeeRatio?: string;
+  deployerWallet?: string;
   riskScoreEvaluationProcess: boolean;
   riskScoreEvaluationStartedAt: number;
   createdAt: number;
@@ -129,6 +137,7 @@ export type UpdatePoolInput = Partial<
     | 'riskScore'
     | 'approvalSignaturesTaskId'
     | 'approvalSignaturesTaskExpired'
+    | 'approvalSignaturesTaskAvailableAt'
     | 'riskScoreEvaluationProcess'
     | 'riskScoreEvaluationStartedAt'
     | 'image'
@@ -196,6 +205,7 @@ export function createFakePoolRepository() {
         lastCompletedIncomingTranche: 0,
         riskScoreEvaluationProcess: false,
         riskScoreEvaluationStartedAt: 0,
+        approvalSignaturesTaskAvailableAt: 0,
         ...data,
         _id: new Types.ObjectId(),
         createdAt: now,
@@ -205,11 +215,64 @@ export function createFakePoolRepository() {
       return doc;
     }),
 
+    reserveApprovalSignatures: mock(
+      async (
+        id: string,
+        data: {
+          taskId: string;
+          expired: number;
+          createPoolFeeRatio: string;
+          holdToken: string;
+          deployerWallet: string;
+          ownerWallet: string;
+        },
+      ) => {
+        const doc = store.get(id);
+        if (!doc) throw notFound(id);
+
+        // Mirrors the mongoose filter: the CAS compares the stored cooldown
+        // (expired + grace, frozen at reservation time), and a deployed pool is
+        // never claimable.
+        const now = Math.floor(Date.now() / 1000);
+        const free = (doc.approvalSignaturesTaskAvailableAt ?? 0) <= now;
+        if (doc.poolAddress !== undefined || !free) {
+          throw new AppError({
+            message: `Pool ${id} already has an active approval signatures task`,
+            statusCode: 409,
+            code: 'APPROVAL_ALREADY_PENDING',
+          });
+        }
+
+        const next: FakePoolDoc = {
+          ...doc,
+          approvalSignaturesTaskId: data.taskId,
+          approvalSignaturesTaskExpired: data.expired,
+          approvalSignaturesTaskAvailableAt: availableAtOf(data.expired),
+          createPoolFeeRatio: data.createPoolFeeRatio,
+          holdToken: data.holdToken,
+          deployerWallet: data.deployerWallet,
+          ownerWallet: data.ownerWallet,
+          updatedAt: now,
+        };
+        store.set(id, next);
+        return next;
+      },
+    ),
+
     updatePool: mock(async (id: string, data: UpdatePoolInput) => {
       const doc = store.get(id);
       if (!doc) throw notFound(id);
 
-      const next: FakePoolDoc = { ...doc, ...data, updatedAt: Math.floor(Date.now() / 1000) };
+      // `expired` moves the stored cooldown with it, exactly like reserveApprovalSignatures.
+      const next: FakePoolDoc = {
+        ...doc,
+        ...data,
+        ...(data.approvalSignaturesTaskExpired !== undefined &&
+        data.approvalSignaturesTaskAvailableAt === undefined
+          ? { approvalSignaturesTaskAvailableAt: availableAtOf(data.approvalSignaturesTaskExpired) }
+          : {}),
+        updatedAt: Math.floor(Date.now() / 1000),
+      };
       store.set(id, next);
       return next;
     }),

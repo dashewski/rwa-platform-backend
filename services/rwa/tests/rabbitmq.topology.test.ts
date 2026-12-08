@@ -29,9 +29,10 @@ describe('rwa RabbitMQ topology', () => {
     expect(Object.keys(topology.queues).sort()).toEqual(['blockchain.97.events.rwa', 'evaluation.results']);
   });
 
-  test('declares only the evaluation exchange: blockchain.events belongs to the scanner', () => {
+  test('declares the evaluation and validation exchanges plus the scanner-owned blockchain one', () => {
     expect(topology.exchanges).toEqual({
-      evaluation: { type: 'direct', options: { durable: true }, allowUnrouted: false },
+      'evaluation.results': { type: 'direct', options: { durable: true }, allowUnrouted: false },
+      'validate.exchange': { type: 'direct', options: { durable: true }, allowUnrouted: false },
       'blockchain.97.events': { type: 'direct', options: { durable: true }, allowUnrouted: true },
     });
   });
@@ -70,7 +71,7 @@ describe('rwa RabbitMQ topology', () => {
 
   test('evaluation results are routed by the two keys the evaluator publishes', () => {
     expect(topology.queues['evaluation.results'].bindings).toEqual({
-      evaluation: ['poolResult', 'businessResult'],
+      'evaluation.results': ['poolResult', 'businessResult'],
     });
   });
 

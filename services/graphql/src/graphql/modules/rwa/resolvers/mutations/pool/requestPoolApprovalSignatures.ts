@@ -43,10 +43,14 @@ export const requestPoolApprovalSignatures: MutationResolvers['requestPoolApprov
     ownerType: pool.ownerType,
   });
 
+  // The fee token arrives from clients that may send a checksummed address; loyalty
+  // validates the lowercase form, so normalise here instead of trusting the caller.
+  const feesTokenAddress = input.feesTokenAddress.toLowerCase();
+
   const feesResponse = await clients.loyaltyClient.getUserFees.post({
     userWallet: user.wallet,
     chainId: pool.chainId,
-    feesTokenAddress: input.feesTokenAddress,
+    feesTokenAddress,
   });
 
   if (feesResponse.error) {
@@ -62,7 +66,7 @@ export const requestPoolApprovalSignatures: MutationResolvers['requestPoolApprov
     ownerWallet,
     deployerWallet: user.wallet,
     createPoolFeeRatio: feesResponse.data.createPoolFeeRatio,
-    holdToken: input.feesTokenAddress,
+    holdToken: feesTokenAddress,
   });
 
   if (response.error) {

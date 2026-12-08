@@ -1,7 +1,7 @@
 import { mergeResolvers } from '@graphql-tools/merge';
 import { aiAssistantResolvers } from './ai-assistant/resolvers';
 import { testnetFaucetResolvers } from './testnet-faucet/resolvers';
-import { signersManagerResolvers } from './signers-manager/resolvers';
+import { validatorsPoolResolvers } from './validators-pool/resolvers';
 import { rwaResolvers } from './rwa/resolvers';
 import { documentsResolvers } from './documents/resolvers';
 import { galleryResolvers } from './gallery/resolvers';
@@ -19,7 +19,7 @@ import { aiEvaluatorResolvers } from './ai-evaluator/resolvers';
 export const resolvers = mergeResolvers([
   aiAssistantResolvers,
   testnetFaucetResolvers,
-  signersManagerResolvers,
+  validatorsPoolResolvers,
   rwaResolvers,
   documentsResolvers,
   galleryResolvers,

@@ -17,8 +17,6 @@ export async function createApp(
   openRouterBaseUrl: string,
   openRouterModel: string,
   rabbitMqUri: string,
-  signersManagerUrl: string,
-  validatorsPoolUrl: string,
   supportedNetworks: any[],
   chainIds: string[],
   placeholderImageUrl: string,
@@ -38,8 +36,6 @@ export async function createApp(
         openRouterApiKey,
         openRouterBaseUrl,
         rabbitMqUri,
-        signersManagerUrl,
-        validatorsPoolUrl,
         chainIds,
       ),
   );

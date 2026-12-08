@@ -82,6 +82,7 @@ export const poolSchema = t.Object({
   // Approval
   approvalSignaturesTaskId: t.Optional(t.String()),
   approvalSignaturesTaskExpired: t.Optional(t.Number()),
+  approvalSignaturesTaskAvailableAt: t.Number(),
   createPoolFeeRatio: t.Optional(t.String()),
 
   // Evaluation
@@ -99,6 +100,7 @@ export const createPoolRequest = t.Composite([
     t.Pick(poolSchema, [
       'entryFeePercent',
       'exitFeePercent',
+      'holdToken',
       'expectedHoldAmount',
       'expectedRwaAmount',
       'rewardPercent',
@@ -138,6 +140,7 @@ export const editPoolRequest = t.Object({
     t.Pick(poolSchema, [
       'chainId',
       'name',
+      'holdToken',
       'entryFeePercent',
       'exitFeePercent',
       'expectedHoldAmount',
@@ -162,19 +165,16 @@ export const editPoolResponse = poolSchema;
 
 export const requestPoolApprovalSignaturesRequest = t.Object({
   id: t.String(),
-  ownerWallet: t.String(),
-  deployerWallet: t.String(),
-  createPoolFeeRatio: t.String(),
-  holdToken: t.String(),
+  ownerWallet: t.String({ pattern: '^0x[0-9a-fA-F]{40}$' }),
+  deployerWallet: t.String({ pattern: '^0x[0-9a-fA-F]{40}$' }),
+  createPoolFeeRatio: t.String({ pattern: '^[1-9][0-9]*$' }),
+  holdToken: t.String({ pattern: '^0x[0-9a-fA-F]{40}$' }),
 });
 
 export const requestPoolApprovalSignaturesResponse = t.Object({
   taskId: t.String(),
   fee: t.String(),
 });
-
-export const rejectPoolApprovalSignaturesRequest = t.Pick(poolSchema, ['id']);
-export const rejectPoolApprovalSignaturesResponse = t.Object({});
 
 export const getPoolRequest = t.Pick(poolSchema, ['id']);
 export const getPoolResponse = poolSchema;

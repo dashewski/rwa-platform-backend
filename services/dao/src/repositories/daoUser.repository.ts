@@ -7,21 +7,12 @@ import { TraceDecorator } from '@shared/monitoring/src/traceDecorator';
 export class DaoUserRepository {
   constructor(private readonly model = DaoUserEntity) {}
 
-  /**
-   * Создаёт документ пользователя с нулевыми балансами и локом.
-   * Вызывается при первом появлении кошелька в любом событии, чтобы дальше можно было инкрементить, а не делать upsert каждый раз.
-   */
   @TraceDecorator()
   async create(data: Pick<IDaoUserEntity, 'user' | 'chainId'>) {
     const doc = await this.model.create(data);
     return doc.toObject();
   }
 
-  /**
-   * Инкрементит свободный баланс PlatformToken на дельту перевода.
-   * delta приходит строкой и здесь переводится в Decimal128; знак передаёт вызывающий.
-   * Вызывается дважды на PlatformToken_Transfer: для from с минусом, для to с плюсом.
-   */
   @TraceDecorator()
   async incrementBalance(user: string, chainId: string, delta: string) {
     const doc = await this.model
@@ -37,11 +28,6 @@ export class DaoUserRepository {
     return doc;
   }
 
-  /**
-   * Перезаписывает застейканную сумму абсолютным значением из события.
-   * amount приходит строкой и здесь переводится в Decimal128.
-   * Не инкремент: DaoStaking эмитит newVotingPower как уже посчитанный stakedAmount после операции.
-   */
   @TraceDecorator()
   async setStakedAmount(user: string, chainId: string, amount: string) {
     const doc = await this.model
@@ -57,11 +43,6 @@ export class DaoUserRepository {
     return doc;
   }
 
-  /**
-   * Перезаписывает закрытые поинты и начало нового периода значениями из события.
-   * accruedPoints приходит абсолютным post-state (accruedPoints[user] в DaoStaking после +=),
-   * nowStakeTime - block.timestamp того же события, поэтому повторная доставка даёт те же числа.
-   */
   @TraceDecorator()
   async setPointsState(user: string, chainId: string, accruedPoints: string, nowStakeTime: number) {
     const doc = await this.model
@@ -80,10 +61,6 @@ export class DaoUserRepository {
     return doc;
   }
 
-  /**
-   * Прибавляет сожжённые поинты к burnedPoints по Treasury_RoundClaimed.burned.
-   * Событие несёт дельту одного клейма, а burnedPoints[user] в контракте копится суммой.
-   */
   @TraceDecorator()
   async addBurnedPoints(user: string, chainId: string, burned: string) {
     const doc = await this.model
@@ -97,10 +74,6 @@ export class DaoUserRepository {
     return doc;
   }
 
-  /**
-   * Перезаписывает момент разблокировки стейка из DaoStaking_TokensLocked.unlockTimestamp.
-   * Контракт эмитит событие только когда новый лок больше текущего, поэтому значение только растёт.
-   */
   @TraceDecorator()
   async setStakingLockTimestamp(user: string, chainId: string, timestamp: number) {
     const doc = await this.model
@@ -114,18 +87,11 @@ export class DaoUserRepository {
     return doc;
   }
 
-  /**
-   * Отдаёт документ пользователя по адресу и сети, или null если кошелька ещё не видели.
-   * Decimal128 в полях сумм остаётся как есть.
-   */
   @TraceDecorator()
   async findOne(user: string, chainId: string) {
     return await this.model.findOne({ user, chainId }).lean();
   }
 
-  /**
-   * Постраничная выборка пользователей по произвольному фильтру. Нужна для чтения наружу.
-   */
   @TraceDecorator()
   async findAll(
     filter: FilterQuery<typeof this.model> = {},

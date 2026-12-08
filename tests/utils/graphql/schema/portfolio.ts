@@ -5,7 +5,7 @@ export const GET_BALANCES = `
       owner
       tokenAddress
       tokenId
-      pool
+      poolAddress
       chainId
       balance
       lastUpdateBlock
@@ -23,9 +23,10 @@ export const GET_TRANSACTIONS = `
       to
       tokenAddress
       tokenId
-      pool
+      poolAddress
       chainId
       transactionHash
+      logIndex
       blockNumber
       amount
       createdAt

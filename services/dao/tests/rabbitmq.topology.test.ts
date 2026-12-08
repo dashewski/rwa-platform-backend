@@ -1,6 +1,6 @@
 /**
  * Contract test for the dao client: bindings, queue policy and the inbox
- * routing table must describe the same set of events. Ни брокера, ни базы.
+ * routing table must describe the same set of events.
  */
 import { describe, expect, test } from 'bun:test';
 import { RabbitMQClient } from '../src/clients/rabbitmq.client';

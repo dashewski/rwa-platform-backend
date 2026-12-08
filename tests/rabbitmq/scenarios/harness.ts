@@ -222,8 +222,8 @@ export function recorder(): Recorder & Record<string, any> {
  *
  * In production every service has its own MONGODB_DBNAME, so two services that
  * receive the same event (rwa and charts both consume Pool_ReservesUpdated) keep
- * separate markers, and the three signers each keep their own marker for the
- * same taskId. A single shared collection in the sandbox would silently turn the
+ * separate markers, and the three validators each keep their own marker for
+ * the same taskId. A single shared collection in the sandbox would silently turn the
  * second delivery into a "duplicate" and hide the bug the scenario looks for.
  */
 export function createInboxService(name: string): InboxConsumerService {

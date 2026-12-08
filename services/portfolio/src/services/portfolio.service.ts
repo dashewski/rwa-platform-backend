@@ -120,7 +120,9 @@ export class PortfolioService {
     });
 
     await mongoose.connection.transaction(async () => {
-      // Record transaction
+      // Token amounts are uint256 on chain. The service works with decimal
+      // strings (and BigInt when it has to reason about them); the repository
+      // converts to Decimal128 for Mongo. A JS number would round above 2^53.
       await this.transactionRepository.create({
         from: event.data.from,
         to: event.data.to,
@@ -131,7 +133,7 @@ export class PortfolioService {
         transactionHash: event.transactionHash,
         logIndex: event.logIndex,
         blockNumber: event.blockNumber,
-        amount: Number(event.data.amount),
+        amount: event.data.amount,
       });
 
       if (event.data.from !== ZERO_ADDRESS) {
@@ -141,7 +143,7 @@ export class PortfolioService {
           event.data.tokenId,
           event.data.pool,
           event.chainId,
-          -Number(event.data.amount),
+          `-${event.data.amount}`,
           event.blockNumber,
         );
       }
@@ -153,7 +155,7 @@ export class PortfolioService {
           event.data.tokenId,
           event.data.pool,
           event.chainId,
-          Number(event.data.amount),
+          event.data.amount,
           event.blockNumber,
         );
       }
@@ -170,7 +172,7 @@ export class PortfolioService {
       tokenId: balance.tokenId,
       poolAddress: balance.poolAddress,
       chainId: balance.chainId,
-      balance: balance.balance,
+      balance: balance.balance.toString(),
       lastUpdateBlock: balance.lastUpdateBlock,
       createdAt: balance.createdAt,
       updatedAt: balance.updatedAt,
@@ -189,7 +191,7 @@ export class PortfolioService {
       transactionHash: tx.transactionHash,
       logIndex: tx.logIndex,
       blockNumber: tx.blockNumber,
-      amount: tx.amount,
+      amount: tx.amount.toString(),
       createdAt: tx.createdAt,
       updatedAt: tx.updatedAt,
     };

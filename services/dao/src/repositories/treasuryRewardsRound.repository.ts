@@ -7,11 +7,6 @@ import { TraceDecorator } from '@shared/monitoring/src/traceDecorator';
 export class TreasuryRewardsRoundRepository {
   constructor(private readonly model = TreasuryRewardsRoundEntity) {}
 
-  /**
-   * Создаёт раунд из Treasury_RoundOpened.
-   * totalTokenAmount и totalPointsAmount приходят строками и здесь переводятся в Decimal128.
-   * burnedPointsAmount и isStoped не передаются: дефолты 0 и false.
-   */
   @TraceDecorator()
   async create(
     data: Pick<
@@ -30,11 +25,6 @@ export class TreasuryRewardsRoundRepository {
     return doc.toObject();
   }
 
-  /**
-   * Прибавляет сожжённые поинты к раунду по Treasury_RoundClaimed.
-   * burned приходит строкой и здесь переводится в Decimal128.
-   * $inc, а не $set: событие несёт дельту одного клейма, а в базе накапливается сумма.
-   */
   @TraceDecorator()
   async incrementBurnedPoints(chainId: string, roundId: string, burned: string) {
     const doc = await this.model
@@ -50,9 +40,6 @@ export class TreasuryRewardsRoundRepository {
     return doc;
   }
 
-  /**
-   * Ставит isStoped = true по Treasury_RoundStopped. Остальные поля раунда не меняются.
-   */
   @TraceDecorator()
   async setStoped(chainId: string, roundId: string) {
     const doc = await this.model
@@ -66,17 +53,11 @@ export class TreasuryRewardsRoundRepository {
     return doc;
   }
 
-  /**
-   * Отдаёт раунд по номеру в конкретной сети. Decimal128 в полях сумм остаётся как есть.
-   */
   @TraceDecorator()
   async findOne(chainId: string, roundId: string) {
     return await this.model.findOne({ chainId, roundId }).lean();
   }
 
-  /**
-   * Постраничная выборка раундов по произвольному фильтру.
-   */
   @TraceDecorator()
   async findAll(
     filter: FilterQuery<typeof this.model> = {},

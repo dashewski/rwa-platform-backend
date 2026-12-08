@@ -63,6 +63,10 @@ const businessSchemaDefinition = {
     type: Number,
     default: 0,
   },
+  approvalSignaturesTaskAvailableAt: {
+    type: Number,
+    default: 0,
+  },
   createRWAFee: {
     type: String,
     trim: true,

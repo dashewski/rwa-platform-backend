@@ -7,11 +7,6 @@ import { TraceDecorator } from '@shared/monitoring/src/traceDecorator';
 export class PlatformTokenTransferRepository {
   constructor(private readonly model = PlatformTokenTransferEntity) {}
 
-  /**
-   * Записывает один перевод PlatformToken как есть, без агрегации.
-   * amount приходит строкой и здесь переводится в Decimal128.
-   * Ключ идемпотентности - уникальный индекс по transactionHash + logIndex, повторная вставка того же события упадёт.
-   */
   @TraceDecorator()
   async create(
     data: Pick<
@@ -28,10 +23,6 @@ export class PlatformTokenTransferRepository {
     return doc.toObject();
   }
 
-  /**
-   * История переводов кошелька в обе стороны: он был отправителем или получателем.
-   * Возвращает сырые документы, Decimal128 остаётся как есть.
-   */
   @TraceDecorator()
   async findByUser(user: string, chainId: string, limit: number = 100, offset: number = 0) {
     return await this.model
@@ -42,9 +33,6 @@ export class PlatformTokenTransferRepository {
       .lean();
   }
 
-  /**
-   * Постраничная выборка переводов по произвольному фильтру.
-   */
   @TraceDecorator()
   async findAll(
     filter: FilterQuery<typeof this.model> = {},

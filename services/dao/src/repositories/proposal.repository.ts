@@ -6,10 +6,6 @@ import { TraceDecorator } from '@shared/monitoring/src/traceDecorator';
 export class ProposalRepository {
   constructor(private readonly model = ProposalEntity) {}
 
-  /**
-   * Создаёт предложение из Governance_ProposalCreated.
-   * executed и cancelled не передаются: у них дефолт false, а в самом событии они тоже всегда false.
-   */
   @TraceDecorator()
   async create(
     data: Pick<
@@ -31,10 +27,6 @@ export class ProposalRepository {
     return doc.toObject();
   }
 
-  /**
-   * Ставит executed = true по Governance_ProposalExecuted.
-   * Ищем по chainId и proposalId, потому что номера предложений начинаются с 1 в каждой сети.
-   */
   @TraceDecorator()
   async setExecuted(chainId: string, proposalId: string) {
     const doc = await this.model
@@ -48,9 +40,6 @@ export class ProposalRepository {
     return doc;
   }
 
-  /**
-   * Ставит cancelled = true по Governance_ProposalCancelled.
-   */
   @TraceDecorator()
   async setCancelled(chainId: string, proposalId: string) {
     const doc = await this.model
@@ -64,17 +53,11 @@ export class ProposalRepository {
     return doc;
   }
 
-  /**
-   * Отдаёт предложение по номеру в конкретной сети.
-   */
   @TraceDecorator()
   async findOne(chainId: string, proposalId: string) {
     return await this.model.findOne({ chainId, proposalId }).lean();
   }
 
-  /**
-   * Постраничная выборка предложений по произвольному фильтру.
-   */
   @TraceDecorator()
   async findAll(
     filter: FilterQuery<typeof this.model> = {},

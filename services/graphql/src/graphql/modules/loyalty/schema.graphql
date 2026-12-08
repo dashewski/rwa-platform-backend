@@ -37,9 +37,9 @@ type ReferrerBalance {
   tokenAddress: String!
   totalRewardAmount: String!
   totalWithdrawnAmount: String!
-  taskId: String
-  taskExpiredAt: Float
-  taskCooldown: Float
+  approvalSignaturesTaskId: String
+  approvalSignaturesTaskExpired: Float
+  approvalSignaturesTaskAvailableAt: Float!
   createdAt: Float!
   updatedAt: Float!
 }

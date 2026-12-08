@@ -2,8 +2,8 @@ import type { BlockchainEvent } from '@shared/blockchain';
 import { AppError } from '@shared/errors/app-errors';
 import { PoolRepository } from '../repositories/pool.repository';
 import { OpenRouterClient } from '@shared/openrouter/client';
-import type { SignersManagerClient } from '../clients/eden.clients';
-import { ethers } from 'ethers';
+import type { OutboxPublisherService } from '@shared/outbox-publisher';
+import type { RabbitMQClient } from '../clients/rabbitmq.client';
 import mongoose from 'mongoose';
 import type { SortOrder } from 'mongoose';
 import { PoolEventsClient } from '../clients/poolEvents.client';
@@ -13,15 +13,11 @@ import { LogDecorator } from '@shared/monitoring/src/logDecorator';
 import { setSpanAttributes } from '@shared/monitoring/src/tracing';
 import { buildFileUrl } from '@shared/files/src/index';
 
-// An evaluation stuck "in progress" longer than this (seconds) is considered
-// stale - its request or result was lost on the way - and may be requested again.
-const EVALUATION_STALE_AFTER_SECONDS = 60 * 60;
-
 export class PoolService {
   constructor(
     private readonly poolRepository: PoolRepository,
     private readonly openRouterClient: OpenRouterClient,
-    private readonly signersManagerClient: SignersManagerClient,
+    private readonly outboxPublisher: OutboxPublisherService<RabbitMQClient>,
     private readonly poolEventsClient: PoolEventsClient,
     private readonly supportedNetworks: {
       chainId: string;
@@ -287,101 +283,6 @@ Example response:
     });
   }
 
-  private generatePoolMessageHash(
-    chainId: string,
-    factoryAddress: string,
-    deployerWallet: string,
-    holdToken: string,
-    createPoolFeeRatio: string,
-    entityId: string,
-    rwa: string,
-    expectedHoldAmount: string,
-    expectedRwaAmount: string,
-    priceImpactPercent: string,
-    rewardPercent: string,
-    entryPeriodStart: string,
-    entryPeriodExpired: string,
-    completionPeriodExpired: string,
-    entryFeePercent: string,
-    exitFeePercent: string,
-    fixedSell: boolean,
-    allowEntryBurn: boolean,
-    awaitCompletionExpired: boolean,
-    floatingOutTranchesTimestamps: boolean,
-    outgoingTranches: Array<{
-      amount: string;
-      timestamp: number;
-      executedAmount: string;
-    }>,
-    incomingTranches: Array<{
-      amount: string;
-      expiredAt: number;
-      returnedAmount: string;
-    }>,
-    expired: number,
-  ): string {
-    const innerHash = ethers.solidityPackedKeccak256(
-      [
-        'uint256',
-        'address',
-        'address',
-        'string',
-        'address',
-        'uint256',
-        'string',
-        'address',
-        'uint256',
-        'uint256',
-        'uint256',
-        'uint256',
-        'uint256',
-        'uint256',
-        'uint256',
-        'uint256',
-        'uint256',
-        'bool',
-        'bool',
-        'bool',
-        'bool',
-        'uint256[]',
-        'uint256[]',
-        'uint256[]',
-        'uint256[]',
-        'uint256',
-      ],
-      [
-        BigInt(chainId),
-        ethers.getAddress(factoryAddress),
-        ethers.getAddress(deployerWallet),
-        'deployPool',
-        ethers.getAddress(holdToken),
-        BigInt(createPoolFeeRatio),
-        entityId,
-        ethers.getAddress(rwa),
-        BigInt(expectedHoldAmount),
-        BigInt(expectedRwaAmount),
-        BigInt(priceImpactPercent),
-        BigInt(rewardPercent),
-        BigInt(entryPeriodStart),
-        BigInt(entryPeriodExpired),
-        BigInt(completionPeriodExpired),
-        BigInt(entryFeePercent),
-        BigInt(exitFeePercent),
-        fixedSell,
-        allowEntryBurn,
-        awaitCompletionExpired,
-        floatingOutTranchesTimestamps,
-        outgoingTranches.map((t) => BigInt(t.amount)),
-        outgoingTranches.map((t) => BigInt(t.timestamp)),
-        incomingTranches.map((t) => BigInt(t.amount)),
-        incomingTranches.map((t) => BigInt(t.expiredAt)),
-        BigInt(expired),
-      ],
-    );
-
-    return innerHash;
-  }
-
   @TraceDecorator()
   @MetricsDecorator()
   @LogDecorator({
@@ -401,14 +302,6 @@ Example response:
       deployerWallet: params.deployerWallet,
     });
     const pool = await this.poolRepository.findById(params.id);
-
-    if (pool.approvalSignaturesTaskId) {
-      throw new AppError({
-        message: 'Pool already has an active approval signatures task',
-        statusCode: 403,
-        code: 'NOT_ALLOWED',
-      });
-    }
 
     if (!pool.expectedHoldAmount || BigInt(pool.expectedHoldAmount) <= BigInt(0)) {
       throw new AppError({
@@ -484,96 +377,35 @@ Example response:
 
     const now = Math.floor(Date.now() / 1000);
     const expired = now + 86400; // 24 hours
+    const taskId = new mongoose.Types.ObjectId().toString();
 
-    const network = this.supportedNetworks.find((n) => n.chainId === pool.chainId);
-    if (!network) {
-      throw new AppError({
-        message: `Network configuration not found for chain ID ${pool.chainId}`,
-        statusCode: 404,
-        code: 'NOT_FOUND',
+    await mongoose.connection.transaction(async () => {
+      const reserved = await this.poolRepository.reserveApprovalSignatures(params.id, {
+        taskId,
+        expired,
+        createPoolFeeRatio: params.createPoolFeeRatio,
+        holdToken: params.holdToken,
+        deployerWallet: params.deployerWallet,
+        ownerWallet: params.ownerWallet,
       });
-    }
 
-    const messageHash = this.generatePoolMessageHash(
-      pool.chainId,
-      network.factoryAddress,
-      params.deployerWallet,
-      params.holdToken,
-      params.createPoolFeeRatio,
-      params.id,
-      pool.rwaAddress,
-      pool.expectedHoldAmount,
-      pool.expectedRwaAmount,
-      pool.priceImpactPercent,
-      pool.rewardPercent,
-      pool.entryPeriodStart.toString(),
-      pool.entryPeriodExpired.toString(),
-      pool.completionPeriodExpired.toString(),
-      pool.entryFeePercent,
-      pool.exitFeePercent,
-      pool.fixedSell,
-      pool.allowEntryBurn,
-      pool.awaitCompletionExpired,
-      pool.floatingOutTranchesTimestamps,
-      pool.outgoingTranches,
-      pool.incomingTranches,
-      expired,
-    );
-
-    const taskResponse = await this.signersManagerClient.createSignatureTask.post({
-      ownerId: pool.ownerId,
-      ownerType: pool.ownerType,
-      hash: messageHash,
-      expired,
-      requiredSignatures: 3,
+      await this.outboxPublisher.publish(
+        this.outboxPublisher.rabbitClient.getValidationExchange(),
+        'create',
+        {
+          taskId,
+          method: 'DEPLOY_POOL',
+          target: params.id,
+          ownerId: reserved.ownerId,
+          ownerType: reserved.ownerType,
+          requiredSignatures: 3,
+          expired,
+        },
+        taskId,
+      );
     });
 
-    if (taskResponse.error) throw taskResponse.error;
-
-    const taskId = taskResponse.data.id;
-
-    await this.poolRepository.updatePool(params.id, {
-      approvalSignaturesTaskId: taskId,
-      approvalSignaturesTaskExpired: expired,
-      createPoolFeeRatio: params.createPoolFeeRatio,
-    });
     return { taskId, fee: params.createPoolFeeRatio };
-  }
-
-  @TraceDecorator()
-  @MetricsDecorator()
-  @LogDecorator({
-    args: (a) => ({ id: a[0] }),
-  })
-  async rejectApprovalSignatures(id: string) {
-    setSpanAttributes({ entityId: id, entityType: 'pool' });
-    const pool = await this.poolRepository.findById(id);
-
-    if (pool.poolAddress) {
-      throw new AppError({ message: 'Pool deployed!', statusCode: 403, code: 'NOT_ALLOWED' });
-    }
-
-    if (!pool.approvalSignaturesTaskId || !pool.approvalSignaturesTaskExpired) {
-      throw new AppError({
-        message: 'Pool has no active approval signatures task',
-        statusCode: 403,
-        code: 'NOT_ALLOWED',
-      });
-    }
-
-    const now = Math.floor(Date.now() / 1000);
-    if (now <= pool.approvalSignaturesTaskExpired + 60) {
-      throw new AppError({
-        message: 'Cannot reject approval signatures before expiration',
-        statusCode: 403,
-        code: 'NOT_ALLOWED',
-      });
-    }
-
-    await this.poolRepository.updatePool(id, {
-      approvalSignaturesTaskId: null,
-      approvalSignaturesTaskExpired: null,
-    });
   }
 
   private mapPool(pool: any) {
@@ -630,6 +462,7 @@ Example response:
       riskScore: pool.riskScore ?? undefined,
       approvalSignaturesTaskId: pool.approvalSignaturesTaskId ?? undefined,
       approvalSignaturesTaskExpired: pool.approvalSignaturesTaskExpired ?? undefined,
+      approvalSignaturesTaskAvailableAt: pool.approvalSignaturesTaskAvailableAt ?? 0,
       createPoolFeeRatio: pool.createPoolFeeRatio ?? undefined,
       createdAt: pool.createdAt,
       updatedAt: pool.updatedAt,
@@ -664,6 +497,7 @@ Example response:
     chainId: string;
     businessId: string;
     rwaAddress: string;
+    holdToken?: string;
     entryFeePercent?: string;
     exitFeePercent?: string;
     expectedHoldAmount?: string;
@@ -733,6 +567,7 @@ Example response:
     updateData: {
       chainId?: string;
       name?: string;
+      holdToken?: string;
       entryFeePercent?: string;
       exitFeePercent?: string;
       expectedHoldAmount?: string;
@@ -766,11 +601,28 @@ Example response:
       entityType: 'pool',
       ...(params.updateData.chainId !== undefined && { chainId: params.updateData.chainId }),
     });
+
+    if (
+      params.updateData.chainId !== undefined &&
+      !this.isChainIdSupported(params.updateData.chainId)
+    ) {
+      throw new AppError({
+        message: `Chain ID ${params.updateData.chainId} is not supported`,
+        statusCode: 403,
+        code: 'NOT_ALLOWED',
+      });
+    }
+
     const pool = await this.poolRepository.findById(params.id);
 
-    if (pool.approvalSignaturesTaskId) {
+    const now = Math.floor(Date.now() / 1000);
+    if (
+      pool.approvalSignaturesTaskId &&
+      (pool.approvalSignaturesTaskExpired ?? 0) > now
+    ) {
       const immutableFields = [
         'chainId',
+        'holdToken',
         'entryFeePercent',
         'exitFeePercent',
         'expectedHoldAmount',

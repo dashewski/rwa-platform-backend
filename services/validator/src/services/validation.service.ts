@@ -53,8 +53,6 @@ export class ValidationService {
       throw new AppError({ message: 'Task expired', statusCode: 410, code: 'EXPIRED' });
     }
 
-    // Задача несёт только метод и цель. Всё остальное сервис берёт сам из rwa,
-    // заодно сверяя, что rwa всё ещё держит именно эту задачу.
     const hash = await this.buildMessageHash(task.taskId, task.method, task.target, task.expired);
 
     const signature = await this.wallet.signMessage(ethers.getBytes(hash));
@@ -105,11 +103,6 @@ export class ValidationService {
     });
   }
 
-  /**
-   * preimage withdraw, повторяет ReferralTreasury.withdraw (contracts/platform/ReferralTreasury.sol).
-   * target — id записи referrerBalance в loyalty, а не taskId: запись существует
-   * до создания задачи, поэтому поиск по нему не гоняется с записью taskId.
-   */
   private async buildReferrerWithdrawHash(taskId: string, target: string, expired: number): Promise<string> {
     const response = await this.loyaltyClient.getReferrerBalances.post({
       filter: { _id: target },
@@ -127,7 +120,7 @@ export class ValidationService {
       });
     }
 
-    if (balance.taskId !== taskId) {
+    if (balance.approvalSignaturesTaskId !== taskId) {
       throw new AppError({
         message: `Task ${taskId} is not the one the entity currently holds`,
         statusCode: 409,
@@ -159,10 +152,6 @@ export class ValidationService {
     );
   }
 
-  /**
-   * preimage deployRWA, повторяет Factory.deployRWA (contracts/rwa/Factory.sol).
-   * Все поля, кроме expired, берутся из сущности бизнеса в rwa.
-   */
   private async buildBusinessHash(taskId: string, target: string, expired: number): Promise<string> {
     const response = await this.rwaClient.getBusiness.post({ id: target });
 
@@ -194,10 +183,6 @@ export class ValidationService {
     return innerHash;
   }
 
-  /**
-   * preimage deployPool, повторяет Factory.deployPool (contracts/rwa/Factory.sol).
-   * Все поля, кроме expired, берутся из сущности пула в rwa.
-   */
   private async buildPoolHash(taskId: string, target: string, expired: number): Promise<string> {
     const response = await this.rwaClient.getPool.post({ id: target });
 

@@ -4,7 +4,7 @@
  * The daemon extends the shared BaseInboxConsumerDaemon: it declares the
  * `blockchain.97.events.dao` queue, the prefetch and the routing table that maps
  * every DAO event name onto a DaoService method. The RabbitMQ client and the
- * consumer service are fakes, DaoService is a fake: ни базы, ни брокера, ни сети.
+ * consumer service are fakes, DaoService is a fake.
  * What is pinned down: which queue the daemon subscribes to, that every event
  * name reaches exactly its own service method with the decoded payload, and that
  * failures / malformed payloads are not swallowed by the daemon.

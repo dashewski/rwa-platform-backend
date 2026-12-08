@@ -15,6 +15,7 @@ export class PoolRepository {
           IPoolEntity,
           | 'entryFeePercent'
           | 'exitFeePercent'
+          | 'holdToken'
           | 'expectedHoldAmount'
           | 'expectedRwaAmount'
           | 'rewardPercent'
@@ -37,6 +38,54 @@ export class PoolRepository {
   ) {
     const doc = await this.model.create(data);
     return doc.toObject();
+  }
+
+  @TraceDecorator()
+  async reserveApprovalSignatures(
+    id: string,
+    data: {
+      taskId: string;
+      expired: number;
+      createPoolFeeRatio: string;
+      holdToken: string;
+      deployerWallet: string;
+      ownerWallet: string;
+    },
+  ) {
+    const now = Math.floor(Date.now() / 1000);
+    const graceSeconds = 300;
+
+    const doc = await this.model
+      .findOneAndUpdate(
+        {
+          _id: id,
+          poolAddress: { $exists: false },
+          approvalSignaturesTaskAvailableAt: { $lte: now },
+        },
+        {
+          $set: {
+            approvalSignaturesTaskId: data.taskId,
+            approvalSignaturesTaskExpired: data.expired,
+            approvalSignaturesTaskAvailableAt: data.expired + graceSeconds,
+            createPoolFeeRatio: data.createPoolFeeRatio,
+            holdToken: data.holdToken,
+            deployerWallet: data.deployerWallet,
+            ownerWallet: data.ownerWallet,
+          },
+        },
+        { new: true },
+      )
+      .lean();
+
+    if (!doc) {
+      throw new AppError({
+        message: `Pool ${id} already has an active approval signatures task`,
+        statusCode: 409,
+        code: 'APPROVAL_ALREADY_PENDING',
+      });
+    }
+
+    return doc;
   }
 
   @TraceDecorator()
@@ -89,7 +138,7 @@ export class PoolRepository {
         | 'approvalSignaturesTaskId'
         | 'approvalSignaturesTaskExpired'
         | 'createPoolFeeRatio'
-
+        | 'deployerWallet'
 
         | 'image'
         | 'fileId'

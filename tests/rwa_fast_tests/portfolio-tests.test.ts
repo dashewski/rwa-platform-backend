@@ -99,7 +99,7 @@ describe("Portfolio Tests", () => {
       },
       accessToken
     );
-    const initialBalance = initialBalanceResult.data.getBalances[0]?.balance || 0;
+    const initialBalance = BigInt(initialBalanceResult.data.getBalances[0]?.balance || 0);
 
     // Approve HOLD tokens for pool
     const approveTx = await holdToken.approve(portfolioData.pool1Address, ethers.MaxUint256);
@@ -143,10 +143,10 @@ describe("Portfolio Tests", () => {
       accessToken
     );
 
-    const finalApiBalance = finalBalanceResult.data.getBalances[0].balance;
+    const finalApiBalance = BigInt(finalBalanceResult.data.getBalances[0].balance);
 
     // Verify balance change
-    expect(finalApiBalance).toBe(initialBalance + Number(rwaAmount));
+    expect(finalApiBalance).toBe(initialBalance + BigInt(rwaAmount));
   });
 
   test("should mint tokens from second pool and check balance", async () => {
@@ -172,13 +172,13 @@ describe("Portfolio Tests", () => {
       },
       accessToken
     );
-    const initialBalance = initialBalanceResult.data.getBalances[0]?.balance || 0;
+    const initialBalance = BigInt(initialBalanceResult.data.getBalances[0]?.balance || 0);
 
     // Get initial balance from contract
     const initialContractBalance = await rwaToken.balanceOf(wallet.address, tokenId);
 
     // Verify initial balances match
-    expect(initialBalance).toBe(Number(initialContractBalance));
+    expect(initialBalance).toBe(BigInt(initialContractBalance.toString()));
 
     // Approve HOLD tokens for pool
     const approveTx = await holdToken.approve(portfolioData.pool2Address, ethers.MaxUint256);
@@ -221,10 +221,10 @@ describe("Portfolio Tests", () => {
       },
       accessToken
     );
-    const finalApiBalance = finalBalanceResult.data.getBalances[0].balance;
+    const finalApiBalance = BigInt(finalBalanceResult.data.getBalances[0].balance);
 
     // Verify balance change
-    expect(finalApiBalance).toBe(initialBalance + Number(rwaAmount));
+    expect(finalApiBalance).toBe(initialBalance + BigInt(rwaAmount));
   });
 
   test("should mint tokens from third pool and check balance", async () => {
@@ -248,7 +248,7 @@ describe("Portfolio Tests", () => {
       },
       accessToken
     );
-    const initialBalance = initialBalanceResult.data.getBalances[0]?.balance || 0;
+    const initialBalance = BigInt(initialBalanceResult.data.getBalances[0]?.balance || 0);
 
     // Approve HOLD tokens for pool
     const approveTx = await holdToken.approve(portfolioData.pool3Address, ethers.MaxUint256);
@@ -291,10 +291,10 @@ describe("Portfolio Tests", () => {
       },
       accessToken
     );
-    const finalApiBalance = finalBalanceResult.data.getBalances[0].balance;
+    const finalApiBalance = BigInt(finalBalanceResult.data.getBalances[0].balance);
 
     // Verify balance change
-    expect(finalApiBalance).toBe(initialBalance + Number(rwaAmount));
+    expect(finalApiBalance).toBe(initialBalance + BigInt(rwaAmount));
   });
 
   test("should burn tokens back to first pool and check balance decrease", async () => {
@@ -320,10 +320,10 @@ describe("Portfolio Tests", () => {
       accessToken
     );
     console.log(JSON.stringify(initialBalanceResult))
-    const initialApiBalance = initialBalanceResult.data.getBalances[0]?.balance || 0;
+    const initialApiBalance = BigInt(initialBalanceResult.data.getBalances[0]?.balance || 0);
 
     // Estimate burn for all tokens
-    const rwaAmount = initialApiBalance;
+    const rwaAmount = initialApiBalance.toString();
     const [holdAmountWithoutFee, , bonusAmountWithoutFee] = await pool1Contract.estimateBurn(rwaAmount);
     const validUntil = Math.floor(Date.now() / 1000) + 3600; // 1 hour from now
 
@@ -360,10 +360,10 @@ describe("Portfolio Tests", () => {
       },
       accessToken
     );
-    const finalApiBalance = finalBalanceResult.data.getBalances[0].balance;
+    const finalApiBalance = BigInt(finalBalanceResult.data.getBalances[0].balance);
 
     // Verify balance change
-    expect(finalApiBalance).toBe(initialApiBalance - Number(rwaAmount));
+    expect(finalApiBalance).toBe(initialApiBalance - BigInt(rwaAmount));
   });
 
   test("should transfer tokens between wallets and check balances", async () => {
@@ -393,8 +393,8 @@ describe("Portfolio Tests", () => {
       },
       accessToken
     );
-    const initialApiBalance1 = initialBalanceResult.data.getBalances[0]?.balance || 0;
-    const initialApiBalance2 = initialBalanceResult.data.getBalances[1]?.balance || 0;
+    const initialApiBalance1 = BigInt(initialBalanceResult.data.getBalances[0]?.balance || 0);
+    const initialApiBalance2 = BigInt(initialBalanceResult.data.getBalances[1]?.balance || 0);
 
     // Transfer half of tokens to wallet2
     const transferAmount = initialContractBalance1 / BigInt(2);
@@ -429,12 +429,12 @@ describe("Portfolio Tests", () => {
     );
     console.log(JSON.stringify(finalBalanceResult))
 
-    const finalApiBalance1 = finalBalanceResult.data.getBalances[0].balance;
-    const finalApiBalance2 = finalBalanceResult.data.getBalances[1].balance;
+    const finalApiBalance1 = BigInt(finalBalanceResult.data.getBalances[0].balance);
+    const finalApiBalance2 = BigInt(finalBalanceResult.data.getBalances[1].balance);
 
     // Verify balance changes
-    expect(finalApiBalance1).toBe(initialApiBalance1 - Number(transferAmount));
-    expect(finalApiBalance2).toBe(initialApiBalance2 + Number(transferAmount));
+    expect(finalApiBalance1).toBe(initialApiBalance1 - BigInt(transferAmount));
+    expect(finalApiBalance2).toBe(initialApiBalance2 + BigInt(transferAmount));
 
     // Total amount should remain the same
     expect(finalApiBalance1 + finalApiBalance2).toBe(initialApiBalance1 + initialApiBalance2);

@@ -10,6 +10,7 @@ COPY shared/errors/package.json ./shared/errors/
 COPY shared/rabbitmq/package.json ./shared/rabbitmq/
 COPY shared/blockchain/package.json ./shared/blockchain/
 COPY shared/inbox-consumer/package.json ./shared/inbox-consumer/
+COPY shared/outbox-publisher/package.json ./shared/outbox-publisher/
 
 COPY services/loyalty/package.json ./services/loyalty/
 

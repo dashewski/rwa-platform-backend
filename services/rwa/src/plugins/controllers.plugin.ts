@@ -4,7 +4,6 @@ import { createBusinessController } from '../controllers/business/createBusiness
 import { getTokenMetadataController } from '../controllers/token/getTokenMetadata.controller';
 import { editBusinessController } from '../controllers/business/editBusiness.controller';
 import { requestBusinessApprovalSignaturesController } from '../controllers/business/requestBusinessApprovalSignatures.controller';
-import { rejectBusinessApprovalSignaturesController } from '../controllers/business/rejectBusinessApprovalSignatures.controller';
 import { getBusinessController } from '../controllers/business/getBusiness.controller';
 import { getBusinessesController } from '../controllers/business/getBusinesses.controller';
 import { createBusinessWithAIController } from '../controllers/business/createBusinessWithAI.controller';
@@ -12,7 +11,6 @@ import { createBusinessWithAIController } from '../controllers/business/createBu
 import { createPoolController } from '../controllers/pool/createPool.controller';
 import { editPoolController } from '../controllers/pool/editPool.controller';
 import { requestPoolApprovalSignaturesController } from '../controllers/pool/requestPoolApprovalSignatures.controller';
-import { rejectPoolApprovalSignaturesController } from '../controllers/pool/rejectPoolApprovalSignatures.controller';
 import { getPoolController } from '../controllers/pool/getPool.controller';
 import { getPoolsController } from '../controllers/pool/getPools.controller';
 import { createPoolWithAIController } from '../controllers/pool/createPoolWithAI.controller';
@@ -35,10 +33,6 @@ export const createControllersPlugin = (servicesPlugin: ServicesPlugin) => {
     () => requestBusinessApprovalSignaturesController(servicesPlugin),
   );
 
-  const rejectBusinessApprovalSignaturesCtrl = withTraceSync(
-    'rwa.init.controllers.reject_business_approval_signatures',
-    () => rejectBusinessApprovalSignaturesController(servicesPlugin),
-  );
 
   const getBusinessCtrl = withTraceSync('rwa.init.controllers.get_business', () =>
     getBusinessController(servicesPlugin),
@@ -58,10 +52,6 @@ export const createControllersPlugin = (servicesPlugin: ServicesPlugin) => {
 
   const requestPoolApprovalSignaturesCtrl = withTraceSync('rwa.init.controllers.request_pool_approval_signatures', () =>
     requestPoolApprovalSignaturesController(servicesPlugin),
-  );
-
-  const rejectPoolApprovalSignaturesCtrl = withTraceSync('rwa.init.controllers.reject_pool_approval_signatures', () =>
-    rejectPoolApprovalSignaturesController(servicesPlugin),
   );
 
   const getPoolCtrl = withTraceSync('rwa.init.controllers.get_pool', () => getPoolController(servicesPlugin));
@@ -90,7 +80,6 @@ export const createControllersPlugin = (servicesPlugin: ServicesPlugin) => {
       .use(createBusinessCtrl)
       .use(editBusinessCtrl)
       .use(requestBusinessApprovalSignaturesCtrl)
-      .use(rejectBusinessApprovalSignaturesCtrl)
       .use(getBusinessCtrl)
       .use(getBusinessesCtrl)
       .use(createBusinessWithAICtrl)
@@ -98,7 +87,6 @@ export const createControllersPlugin = (servicesPlugin: ServicesPlugin) => {
       .use(createPoolCtrl)
       .use(editPoolCtrl)
       .use(requestPoolApprovalSignaturesCtrl)
-      .use(rejectPoolApprovalSignaturesCtrl)
       .use(getPoolCtrl)
       .use(getPoolsCtrl)
       .use(createPoolWithAICtrl)

@@ -29,6 +29,7 @@ export const businessSchema = t.Object({
   deployerWallet: t.Optional(t.String()),
   approvalSignaturesTaskId: t.Optional(t.String()),
   approvalSignaturesTaskExpired: t.Optional(t.Number()),
+  approvalSignaturesTaskAvailableAt: t.Number(),
   createRWAFee: t.Optional(t.String()),
   deployFeeToken: t.Optional(t.String()),
   country: t.Optional(t.String()),
@@ -75,10 +76,10 @@ export const editBusinessResponse = businessSchema;
  */
 export const requestBusinessApprovalSignaturesRequest = t.Object({
   id: t.String(),
-  ownerWallet: t.String(),
-  deployerWallet: t.String(),
-  createRWAFee: t.String(),
-  deployFeeToken: t.String(),
+  ownerWallet: t.String({ pattern: '^0x[0-9a-fA-F]{40}$' }),
+  deployerWallet: t.String({ pattern: '^0x[0-9a-fA-F]{40}$' }),
+  createRWAFee: t.String({ pattern: '^[1-9][0-9]*$' }),
+  deployFeeToken: t.String({ pattern: '^0x[0-9a-fA-F]{40}$' }),
 });
 export const requestBusinessApprovalSignaturesResponse = t.Object({
   taskId: t.String(),
@@ -88,9 +89,6 @@ export const requestBusinessApprovalSignaturesResponse = t.Object({
 /*
  * Reject Approval Signatures
  */
-export const rejectBusinessApprovalSignaturesRequest = t.Pick(businessSchema, ['id']);
-export const rejectBusinessApprovalSignaturesResponse = t.Object({});
-
 /*
  * Get Business
  */

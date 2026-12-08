@@ -10,7 +10,7 @@ import {
   UPDATE_BUSINESS_RISK_SCORE,
   REQUEST_BUSINESS_APPROVAL_SIGNATURES,
 } from "./utils/graphql/schema/rwa";
-import { GET_SIGNATURE_TASK } from "./utils/graphql/schema/signers-manager";
+import { GET_VALIDATION_TASK } from "./utils/graphql/schema/validators-pool";
 import { requestHold, requestGas } from "./utils/requestTokens";
 import { GET_EVALUATIONS } from "./utils/graphql/schema/ai-evaluator";
 import { SET_REACTION } from "./utils/graphql/schema/reactions";
@@ -32,23 +32,42 @@ async function readDemoFile(subdir: string, fileName: string, mimeType: string):
  * deployed on-chain before it can be scored: request signatures, wait for the
  * signing task, deploy through the factory, wait until RWA_Deployed lands in the
  * backend and tokenAddress is stored.
+ *
+ * The preimage is frozen server-side at request time, so the contract call has to
+ * use the values the backend stored, not values of our own: createRWAFee comes
+ * from the loyalty tier, deployFeeToken from the request, ownerWallet from the
+ * entity owner. They are read back from getBusiness after the reservation.
  */
+async function waitForValidationTask(params: { taskId: string; accessToken: string }) {
+  for (let attempt = 0; attempt < 40; attempt += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 3000));
+
+    const poll = await makeGraphQLRequest(GET_VALIDATION_TASK, { input: { taskId: params.taskId } }, params.accessToken);
+
+    if (poll.data?.getValidationTask?.completed === true) {
+      return poll.data.getValidationTask;
+    }
+  }
+
+  throw new Error(`Validation task ${params.taskId} did not complete in time`);
+}
+
 async function deployBusiness(params: {
   businessId: string;
-  companyId: string;
   wallet: ethers.HDNodeWallet | ethers.Wallet;
   accessToken: string;
 }) {
-  const { businessId, companyId, wallet, accessToken } = params;
+  const { businessId, wallet, accessToken } = params;
 
   const sigResult = await makeGraphQLRequest(
     REQUEST_BUSINESS_APPROVAL_SIGNATURES,
     {
+      // feesTokenAddress is the fee token: it is both the loyalty tier key and the
+      // deployFeeToken that goes into the signed preimage. The wallet/fee inputs are
+      // deprecated and ignored — the resolver derives them server-side.
       input: {
         id: businessId,
-        ownerWallet: wallet.address,
-        deployerWallet: wallet.address,
-        createRWAFee: '100',
+        feesTokenAddress: HOLD_TOKEN_ADDRESS,
       },
     },
     accessToken,
@@ -56,15 +75,19 @@ async function deployBusiness(params: {
 
   expect(sigResult.errors).toBeUndefined();
 
-  const taskId = sigResult.data.requestBusinessApprovalSignatures.taskId;
+  const { taskId, fee } = sigResult.data.requestBusinessApprovalSignatures;
 
-  await new Promise((resolve) => setTimeout(resolve, 30_000));
+  const task = await waitForValidationTask({ taskId, accessToken });
 
-  const taskResult = await makeGraphQLRequest(GET_SIGNATURE_TASK, { input: { taskId } }, accessToken);
-  expect(taskResult.errors).toBeUndefined();
-  expect(taskResult.data.getSignatureTask.completed).toBe(true);
+  // The snapshot the backend froze into the reservation; the signatures cover these.
+  const business = (await makeGraphQLRequest(GET_BUSINESS, { id: businessId }, accessToken)).data.getBusiness;
 
-  await requestHold(accessToken, 500);
+  expect(fee).toBe(business.createRWAFee);
+  expect(business.deployFeeToken.toLowerCase()).toBe(HOLD_TOKEN_ADDRESS.toLowerCase());
+  expect(business.approvalSignaturesTaskAvailableAt).toBe(business.approvalSignaturesTaskExpired + 300);
+
+  // The fee is createRWAFee whole tokens; the tier for a fresh wallet is 1000.
+  await requestHold(accessToken, 2000);
   await requestGas(accessToken, 0.0035);
   await new Promise((resolve) => setTimeout(resolve, 10_000));
 
@@ -77,25 +100,26 @@ async function deployBusiness(params: {
   const approveTx = await holdToken.approve(FACTORY_ADDRESS, ethers.MaxUint256);
   await approveTx.wait();
 
-  const signatures = taskResult.data.getSignatureTask.signatures;
-  const signers = signatures.map((signature: any) => ethers.getAddress(signature.signer));
+  const signatures = task.signatures;
+  const signers = signatures.map((signature: any) => ethers.getAddress(signature.validator));
   const signatureValues = signatures.map((signature: any) => signature.signature);
-  const expired = taskResult.data.getSignatureTask.expired;
+  const expired = task.expired;
 
   const factory = new ethers.Contract(
     FACTORY_ADDRESS,
     [
-      'function deployRWA(uint256 createRWAFee, string calldata entityId, string calldata entityOwnerId, string calldata entityOwnerType, address owner, address[] calldata signers, bytes[] calldata signatures, uint256 expired)',
+      'function deployRWA(address feeToken, uint256 createRWAFee, string calldata entityId, string calldata entityOwnerId, string calldata entityOwnerType, address owner, address[] calldata signers, bytes[] calldata signatures, uint256 expired)',
     ],
     wallet,
   );
 
   const deployTx = await factory.deployRWA(
-    '100',
-    businessId,
-    companyId,
-    'company',
-    wallet.address,
+    business.deployFeeToken,
+    business.createRWAFee,
+    business.id,
+    business.ownerId,
+    business.ownerType,
+    business.ownerWallet,
     signers,
     signatureValues,
     expired,
@@ -231,7 +255,7 @@ describe("Risk Score Evaluation", () => {
     expect(imgRes.error).toBeUndefined();
 
     // ── Deploy first: evaluation is allowed only for deployed businesses ──
-    await deployBusiness({ businessId, companyId, wallet, accessToken });
+    await deployBusiness({ businessId, wallet, accessToken });
 
     // ── Evaluate ──
     const result = await makeGraphQLRequest(UPDATE_BUSINESS_RISK_SCORE, { id: businessId }, accessToken);
@@ -352,7 +376,7 @@ describe("Risk Score Evaluation", () => {
     expect(imgRes.error).toBeUndefined();
 
     // ── Deploy first: evaluation is allowed only for deployed businesses ──
-    await deployBusiness({ businessId, companyId, wallet, accessToken });
+    await deployBusiness({ businessId, wallet, accessToken });
 
     // ── Evaluate ──
     const result = await makeGraphQLRequest(UPDATE_BUSINESS_RISK_SCORE, { id: businessId }, accessToken);

@@ -1,6 +1,6 @@
 import { expect, test, describe, beforeAll } from "bun:test";
 import { ethers, Wallet, JsonRpcProvider } from "ethers";
-import { REFERRAL_TREASURY_ADDRESS, TESTNET_RPC } from "../utils/config";
+import { REFERRAL_TREASURY_ADDRESS, TESTNET_RPC, HOLD_TOKEN_ADDRESS } from "../utils/config";
 import { makeGraphQLRequest } from "../utils/graphql/makeGraphQLRequest";
 import { authenticate } from "../utils/authenticate";
 import { requestHold, requestGas } from "../utils/requestTokens";
@@ -9,12 +9,14 @@ import { join } from "path";
 import {
   REGISTER_REFERRAL,
   CREATE_REFERRER_WITHDRAW_TASK,
-  GET_FEES,
+  GET_PROTOCOL_FEES,
+  GET_USER_FEES,
   GET_REFERRALS,
+  GET_REFERRER_BALANCES,
   GET_REFERRER_WITHDRAWS,
   GET_REFERRER_CLAIM_HISTORY,
 } from "../utils/graphql/schema/loyalty";
-import { GET_SIGNATURE_TASK } from "../utils/graphql/schema/signers-manager";
+import { GET_VALIDATION_TASK } from "../utils/graphql/schema/validators-pool";
 
 interface PoolData {
   poolId: string;
@@ -215,20 +217,20 @@ describe("Loyalty Flow", () => {
   describe("Fees Query Tests", () => {
     test("should get fees with empty result for new wallet", async () => {
       const result = await makeGraphQLRequest(
-        GET_FEES,
+        GET_USER_FEES,
         {
           input: {
-            filter: {
-              userId: userId,
-            },
+            userWallet: wallet.address.toLowerCase(),
+            chainId: chainId,
+            feesTokenAddress: HOLD_TOKEN_ADDRESS.toLowerCase(),
           },
         },
         accessToken
       );
 
       expect(result.errors).toBeUndefined();
-      expect(result.data.getFees).toBeDefined();
-      expect(result.data.getFees).toBeArray();
+      expect(result.data.getUserFees).toBeDefined();
+      expect(result.data.getUserFees.totalProtocolFees).toBe("0");
     });
 
 
@@ -275,21 +277,20 @@ describe("Loyalty Flow", () => {
       await new Promise(resolve => setTimeout(resolve, 15000));
 
       const result = await makeGraphQLRequest(
-        GET_FEES,
+        GET_USER_FEES,
         {
           input: {
-            filter: {
-              userId: userId3,
-              chainId: chainId,
-            },
+            userWallet: wallet3.address.toLowerCase(),
+            chainId: chainId,
+            feesTokenAddress: holdTokenAddress.toLowerCase(),
           },
         },
         accessToken3
       );
 
       expect(result.errors).toBeUndefined();
-      expect(result.data.getFees).toBeDefined();
-      expect(result.data.getFees).toBeArray();
+      expect(result.data.getUserFees).toBeDefined();
+      expect(BigInt(result.data.getUserFees.totalProtocolFees)).toBeGreaterThan(0n);
     });
 
     test("should get fees for referred user and generate rewards", async () => {
@@ -335,11 +336,11 @@ describe("Loyalty Flow", () => {
       await new Promise(resolve => setTimeout(resolve, 15000));
 
       const result = await makeGraphQLRequest(
-        GET_FEES,
+        GET_PROTOCOL_FEES,
         {
           input: {
             filter: {
-              userId: userId,
+              userWallet: wallet.address.toLowerCase(),
               chainId: chainId,
             },
           },
@@ -348,19 +349,18 @@ describe("Loyalty Flow", () => {
       );
 
       expect(result.errors).toBeUndefined();
-      expect(result.data.getFees).toBeDefined();
-      expect(result.data.getFees).toBeArray();
-      expect(result.data.getFees.length).toBeGreaterThan(0);
+      expect(result.data.getProtocolFees).toBeDefined();
+      expect(result.data.getProtocolFees).toBeArray();
+      expect(result.data.getProtocolFees.length).toBeGreaterThan(0);
     });
 
     test("should get referral rewards for referrer", async () => {
       const result = await makeGraphQLRequest(
-        GET_FEES,
+        GET_REFERRER_BALANCES,
         {
           input: {
             filter: {
-              userId: userId2,
-              chainId: chainId,
+              referrerWallet: wallet2.address.toLowerCase(),
             },
           },
         },
@@ -368,30 +368,30 @@ describe("Loyalty Flow", () => {
       );
 
       expect(result.errors).toBeUndefined();
-      expect(result.data.getFees).toBeDefined();
-      expect(result.data.getFees).toBeArray();
+      expect(result.data.getReferrerBalances).toBeDefined();
+      expect(result.data.getReferrerBalances).toBeArray();
     });
   });
 
   describe("Referrer Withdraw Tests", () => {
     test("should create withdraw task and claim rewards", async () => {
       const feesResult = await makeGraphQLRequest(
-        GET_FEES, { 
-          input: { 
-            filter: { 
-              userId: userId2, 
-              chainId: chainId
-            } 
-          } 
+        GET_REFERRER_BALANCES, {
+          input: {
+            filter: {
+              referrerWallet: wallet2.address.toLowerCase(),
+            }
+          }
         }, accessToken2
       );
 
       expect(feesResult.errors).toBeUndefined();
-      expect(feesResult.data.getFees).toBeDefined();
-      expect(feesResult.data.getFees.length).toBeGreaterThan(0);
+      expect(feesResult.data.getReferrerBalances).toBeDefined();
+      expect(feesResult.data.getReferrerBalances.length).toBeGreaterThan(0);
 
-      const fee = feesResult.data.getFees[0];
-      const amount = fee.referralRewardAmount;
+      const fee = feesResult.data.getReferrerBalances[0];
+      // Withdrawable = lifetime accrual minus what was already taken.
+      const amount = (BigInt(fee.totalRewardAmount) - BigInt(fee.totalWithdrawnAmount)).toString();
       const holdTokenAddress = fee.tokenAddress;
 
       const createWithdrawTaskResult = await makeGraphQLRequest(
@@ -409,15 +409,15 @@ describe("Loyalty Flow", () => {
       expect(createWithdrawTaskResult.errors).toBeUndefined();
       const withdrawTaskData = createWithdrawTaskResult.data.createReferrerWithdrawTask;
       expect(withdrawTaskData).toBeDefined();
-      expect(withdrawTaskData.taskId).toBeDefined();
+      expect(withdrawTaskData.approvalSignaturesTaskId).toBeDefined();
 
-      const taskId = withdrawTaskData.taskId;
+      const taskId = withdrawTaskData.approvalSignaturesTaskId;
 
       // Wait for signatures to be processed
       await new Promise(resolve => setTimeout(resolve, 10000));
 
       const taskResult = await makeGraphQLRequest(
-        GET_SIGNATURE_TASK,
+        GET_VALIDATION_TASK,
         {
           input: {
             taskId: taskId
@@ -427,14 +427,14 @@ describe("Loyalty Flow", () => {
       );
 
       expect(taskResult.errors).toBeUndefined();
-      const signatureTask = taskResult.data.getSignatureTask;
+      const signatureTask = taskResult.data.getValidationTask;
       expect(signatureTask).toBeDefined();
       expect(signatureTask.completed).toBe(true);
       expect(signatureTask.signatures).toBeArray();
       expect(signatureTask.signatures.length).toBeGreaterThan(0);
 
       const signaturesData = signatureTask.signatures;
-      const signers = signaturesData.map((sig: any) => ethers.getAddress(sig.signer));
+      const signers = signaturesData.map((sig: any) => ethers.getAddress(sig.validator));
       const signatures = signaturesData.map((sig: any) => sig.signature);
       const deadline = signatureTask.expired;
 
@@ -487,9 +487,9 @@ describe("Loyalty Flow", () => {
       );
 
       expect(result.errors).toBeUndefined();
-      expect(result.data.getReferrerWithdraws).toBeDefined();
-      expect(result.data.getReferrerWithdraws).toBeArray();
-      expect(result.data.getReferrerWithdraws.length).toBeGreaterThan(0);
+      expect(result.data.getReferrerWithdrawals).toBeDefined();
+      expect(result.data.getReferrerWithdrawals).toBeArray();
+      expect(result.data.getReferrerWithdrawals.length).toBeGreaterThan(0);
     });
 
   });
@@ -509,9 +509,9 @@ describe("Loyalty Flow", () => {
       );
 
       expect(result.errors).toBeUndefined();
-      expect(result.data.getReferrerClaimHistory).toBeDefined();
-      expect(result.data.getReferrerClaimHistory).toBeArray();
-      expect(result.data.getReferrerClaimHistory.length).toBeGreaterThan(0);
+      expect(result.data.getReferrerRewards).toBeDefined();
+      expect(result.data.getReferrerRewards).toBeArray();
+      expect(result.data.getReferrerRewards.length).toBeGreaterThan(0);
     });
 
     test("should get referrer claim history by referral wallet", async () => {
@@ -528,8 +528,8 @@ describe("Loyalty Flow", () => {
       );
 
       expect(result.errors).toBeUndefined();
-      expect(result.data.getReferrerClaimHistory).toBeDefined();
-      expect(result.data.getReferrerClaimHistory).toBeArray();
+      expect(result.data.getReferrerRewards).toBeDefined();
+      expect(result.data.getReferrerRewards).toBeArray();
     });
   });
 

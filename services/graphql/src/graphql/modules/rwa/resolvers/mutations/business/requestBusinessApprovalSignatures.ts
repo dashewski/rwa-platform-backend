@@ -44,10 +44,14 @@ export const requestBusinessApprovalSignatures: MutationResolvers['requestBusine
     ownerType: business.ownerType,
   });
 
+  // The fee token arrives from clients that may send a checksummed address; loyalty
+  // validates the lowercase form, so normalise here instead of trusting the caller.
+  const feesTokenAddress = input.feesTokenAddress.toLowerCase();
+
   const feesResponse = await clients.loyaltyClient.getUserFees.post({
     userWallet: user.wallet,
     chainId: business.chainId,
-    feesTokenAddress: input.feesTokenAddress,
+    feesTokenAddress,
   });
 
   if (feesResponse.error) {
@@ -63,7 +67,7 @@ export const requestBusinessApprovalSignatures: MutationResolvers['requestBusine
     ownerWallet,
     deployerWallet: user.wallet,
     createRWAFee: feesResponse.data.createRWAFee,
-    deployFeeToken: input.feesTokenAddress,
+    deployFeeToken: feesTokenAddress,
   });
 
   if (response.error) {

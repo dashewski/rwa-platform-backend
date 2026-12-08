@@ -11,29 +11,24 @@ import { AppError } from '@shared/errors/app-errors';
 import { PoolService } from '../src/services/pool.service';
 import type { PoolRepository } from '../src/repositories/pool.repository';
 import type { PoolEventsClient } from '../src/clients/poolEvents.client';
-import type { SignersManagerClient } from '../src/clients/eden.clients';
 import type { OpenRouterClient } from '@shared/openrouter/client';
 import { createFakePoolRepository, type CreatePoolInput, type FakePoolRepository } from './fakes/pool.repository.fake';
 import { createFakeOpenRouterClient, type FakeOpenRouterClient } from './fakes/open-router.client.fake';
-import {
-  createFakeSignersManagerClient,
-  DEFAULT_SIGNATURE_TASK_ID,
-  type FakeSignersManagerClient,
-} from './fakes/signers-manager.client.fake';
+import { createFakeOutboxPublisher, type FakeOutboxPublisher } from './fakes/outbox-publisher.fake';
 import { createFakePoolEventsClient, type FakePoolEventsClient } from './fakes/pool-events.client.fake';
 import type { FakePoolService } from './fakes/pool.service.fake';
+import { LOCAL_DEPLOYMENT_ADDRESSES } from '../../../tests/utils/localAddresses';
 
 const OWNER_ID = 'owner-1';
 const OWNER_TYPE = 'business';
 const CHAIN_ID = '97';
-const FACTORY_ADDRESS = '0xF46A71cac8B1A8F734559Cc4367CD1546A1A29bF';
+const FACTORY_ADDRESS = LOCAL_DEPLOYMENT_ADDRESSES.Factory;
 const OWNER_WALLET = '0x70997970c51812dc3a010c7d01b50e0d17dc79c8';
 const DEPLOYER_WALLET = '0x3c44cdddb6a900fa2b585dd299e03d12fa4293bc';
 const CREATE_POOL_FEE_RATIO = '1000000000000000';
-const HOLD_TOKEN = '0x1c0e214bB702572E5582085d6E25c39A2B13510d';
+const HOLD_TOKEN = LOCAL_DEPLOYMENT_ADDRESSES.HoldToken;
 const OPEN_ROUTER_MODEL = 'test/model';
 const FILES_BASE_URL = 'https://files.test/files';
-const EVALUATION_EXCHANGE = 'evaluation';
 const SUPPORTED_NETWORKS = [{ chainId: CHAIN_ID, name: 'BSC Testnet', factoryAddress: FACTORY_ADDRESS }];
 
 const BUSINESS_ID = 'business-1';
@@ -214,7 +209,7 @@ function eventOf<TData extends Record<string, any>>(data: TData) {
 describe('PoolService (unit, fake repositories and clients)', () => {
   let pools: FakePoolRepository;
   let openRouter: FakeOpenRouterClient;
-  let signersManager: FakeSignersManagerClient;
+  let outbox: FakeOutboxPublisher;
   let poolEvents: FakePoolEventsClient;
   let commitInbox: ReturnType<typeof mock<() => Promise<void>>>;
   // The proxy appends the commit closure, so the call sites keep one argument.
@@ -223,7 +218,7 @@ describe('PoolService (unit, fake repositories and clients)', () => {
   beforeEach(() => {
     pools = createFakePoolRepository();
     openRouter = createFakeOpenRouterClient(POOL_AI_CONTENT);
-    signersManager = createFakeSignersManagerClient();
+    outbox = createFakeOutboxPublisher();
     poolEvents = createFakePoolEventsClient();
 
     // The service writes its rows (and the inbox marker) in one transaction.
@@ -235,7 +230,7 @@ describe('PoolService (unit, fake repositories and clients)', () => {
     const raw = new PoolService(
       pools as unknown as PoolRepository,
       openRouter as unknown as OpenRouterClient,
-      signersManager as unknown as SignersManagerClient,
+      outbox as never,
       poolEvents as unknown as PoolEventsClient,
       SUPPORTED_NETWORKS,
       OPEN_ROUTER_MODEL,
@@ -420,10 +415,10 @@ describe('PoolService (unit, fake repositories and clients)', () => {
 
   test('editPool: blocks every immutable field while an approval signatures task is pending', async () => {
     const created = await service.createPool(POOL);
-    await pools.updatePool(created.id, { approvalSignaturesTaskId: 'task-1' });
+    await pools.updatePool(created.id, { approvalSignaturesTaskId: 'task-1', approvalSignaturesTaskExpired: Math.floor(Date.now() / 1000) + 3600 });
 
     const immutableEdits: Array<Record<string, unknown>> = [
-      { chainId: '56' },
+      { chainId: CHAIN_ID },
       { expectedHoldAmount: '1' },
       { expectedRwaAmount: '1' },
       { entryFeePercent: '10' },
@@ -455,7 +450,7 @@ describe('PoolService (unit, fake repositories and clients)', () => {
 
   test('editPool: keeps descriptive fields editable while an approval signatures task is pending', async () => {
     const created = await service.createPool(POOL);
-    await pools.updatePool(created.id, { approvalSignaturesTaskId: 'task-1' });
+    await pools.updatePool(created.id, { approvalSignaturesTaskId: 'task-1', approvalSignaturesTaskExpired: Math.floor(Date.now() / 1000) + 3600 });
 
     const updated = await service.editPool({
       id: created.id,
@@ -518,7 +513,7 @@ describe('PoolService (unit, fake repositories and clients)', () => {
     expect(result.riskScore).toBe(77);
   });
 
-  test('requestApprovalSignatures: creates a signers-manager task and stores it on the pool', async () => {
+  test('requestApprovalSignatures: reserves the intent and queues one `create` message', async () => {
     const pool = await pools.createPool(SIGNATURE_POOL);
 
     const before = Math.floor(Date.now() / 1000);
@@ -531,35 +526,48 @@ describe('PoolService (unit, fake repositories and clients)', () => {
     });
     const after = Math.floor(Date.now() / 1000);
 
-    expect(result).toEqual({ taskId: DEFAULT_SIGNATURE_TASK_ID, fee: CREATE_POOL_FEE_RATIO });
-    expect(signersManager.createSignatureTask.post).toHaveBeenCalledTimes(1);
+    expect(result.fee).toBe(CREATE_POOL_FEE_RATIO);
+    expect(result.taskId).toMatch(/^[0-9a-f]{24}$/);
 
-    const body = signersManager.createSignatureTask.post.mock.calls[0][0];
-    expect(body.ownerId).toBe(OWNER_ID);
-    expect(body.ownerType).toBe(OWNER_TYPE);
-    expect(body.requiredSignatures).toBe(3);
-    expect(body.hash).toMatch(/^0x[0-9a-f]{64}$/);
+    const [exchange, routingKey, payload, messageId] = outbox.publish.mock.calls[0] as [string, string, any, string];
+    expect(exchange).toBe('validate.exchange');
+    expect(routingKey).toBe('create');
+    expect(messageId).toBe(result.taskId);
+    expect(payload).toMatchObject({
+      taskId: result.taskId,
+      method: 'DEPLOY_POOL',
+      target: pool._id.toString(),
+      ownerId: OWNER_ID,
+      ownerType: OWNER_TYPE,
+      requiredSignatures: 3,
+    });
+
     // The task expires 24 hours from now.
-    expect(body.expired).toBeGreaterThanOrEqual(before + 86400);
-    expect(body.expired).toBeLessThanOrEqual(after + 86400);
+    expect(payload.expired).toBeGreaterThanOrEqual(before + 86400);
+    expect(payload.expired).toBeLessThanOrEqual(after + 86400);
 
+    // One atomic write: the task id, the expiry and the whole preimage snapshot.
     const stored = pools.store.get(pool._id.toString())!;
-    expect(stored.approvalSignaturesTaskId).toBe(DEFAULT_SIGNATURE_TASK_ID);
-    expect(stored.approvalSignaturesTaskExpired).toBe(body.expired);
+    expect(stored.approvalSignaturesTaskId).toBe(result.taskId);
+    expect(stored.approvalSignaturesTaskExpired).toBe(payload.expired);
+    expect(stored.createPoolFeeRatio).toBe(CREATE_POOL_FEE_RATIO);
+    expect(stored.holdToken).toBe(HOLD_TOKEN);
+    expect(stored.deployerWallet).toBe(DEPLOYER_WALLET);
+    expect(stored.ownerWallet).toBe(OWNER_WALLET);
   });
 
-  test('requestApprovalSignatures: the message hash depends on the pool configuration', async () => {
+  test('requestApprovalSignatures: every request gets its own task id', async () => {
     const first = await pools.createPool(SIGNATURE_POOL);
-    const second = await pools.createPool({ ...SIGNATURE_POOL, expectedHoldAmount: '2000' });
+    const second = await pools.createPool({ ...SIGNATURE_POOL, name: 'Second pool' });
 
-    await service.requestApprovalSignatures({
+    const firstResult = await service.requestApprovalSignatures({
       id: first._id.toString(),
       ownerWallet: OWNER_WALLET,
       deployerWallet: DEPLOYER_WALLET,
       createPoolFeeRatio: CREATE_POOL_FEE_RATIO,
       holdToken: HOLD_TOKEN,
     });
-    await service.requestApprovalSignatures({
+    const secondResult = await service.requestApprovalSignatures({
       id: second._id.toString(),
       ownerWallet: OWNER_WALLET,
       deployerWallet: DEPLOYER_WALLET,
@@ -567,14 +575,17 @@ describe('PoolService (unit, fake repositories and clients)', () => {
       holdToken: HOLD_TOKEN,
     });
 
-    const firstHash = signersManager.createSignatureTask.post.mock.calls[0][0].hash;
-    const secondHash = signersManager.createSignatureTask.post.mock.calls[1][0].hash;
-    expect(firstHash).not.toBe(secondHash);
+    expect(firstResult.taskId).not.toBe(secondResult.taskId);
+    expect(outbox.publish).toHaveBeenCalledTimes(2);
   });
 
   test('requestApprovalSignatures: rejects a pool that already has an active task', async () => {
     const pool = await pools.createPool(SIGNATURE_POOL);
-    await pools.updatePool(pool._id.toString(), { approvalSignaturesTaskId: 'task-existing' });
+    const live = Math.floor(Date.now() / 1000) + 3600;
+    await pools.updatePool(pool._id.toString(), {
+      approvalSignaturesTaskId: 'task-existing',
+      approvalSignaturesTaskExpired: live,
+    });
 
     await expect(
       service.requestApprovalSignatures({
@@ -585,12 +596,74 @@ describe('PoolService (unit, fake repositories and clients)', () => {
         holdToken: HOLD_TOKEN,
       }),
     ).rejects.toMatchObject({
-      statusCode: 403,
-      code: 'NOT_ALLOWED',
-      message: 'Pool already has an active approval signatures task',
+      statusCode: 409,
+      code: 'APPROVAL_ALREADY_PENDING',
     });
 
-    expect(signersManager.createSignatureTask.post).toHaveBeenCalledTimes(0);
+    expect(outbox.publish).toHaveBeenCalledTimes(0);
+  });
+
+  test('requestApprovalSignatures: an expired reservation can be claimed again', async () => {
+    const pool = await pools.createPool(SIGNATURE_POOL);
+    await pools.updatePool(pool._id.toString(), {
+      approvalSignaturesTaskId: 'stale-task',
+      approvalSignaturesTaskExpired: Math.floor(Date.now() / 1000) - 310,
+    });
+
+    const result = await service.requestApprovalSignatures({
+      id: pool._id.toString(),
+      ownerWallet: OWNER_WALLET,
+      deployerWallet: DEPLOYER_WALLET,
+      createPoolFeeRatio: CREATE_POOL_FEE_RATIO,
+      holdToken: HOLD_TOKEN,
+    });
+
+    expect(result.taskId).not.toBe('stale-task');
+    expect(pools.store.get(pool._id.toString())!.approvalSignaturesTaskId).toBe(result.taskId);
+  });
+
+
+  test('requestApprovalSignatures: a reservation inside the 5-minute grace window is still locked', async () => {
+    const pool = await pools.createPool(SIGNATURE_POOL);
+    await pools.updatePool(pool._id.toString(), {
+      approvalSignaturesTaskId: 'stale-task',
+      approvalSignaturesTaskExpired: Math.floor(Date.now() / 1000) - 10,
+    });
+
+    await expect(
+      service.requestApprovalSignatures({
+        id: pool._id.toString(),
+        ownerWallet: OWNER_WALLET,
+        deployerWallet: DEPLOYER_WALLET,
+        createPoolFeeRatio: CREATE_POOL_FEE_RATIO,
+        holdToken: HOLD_TOKEN,
+      }),
+    ).rejects.toMatchObject({
+      statusCode: 409,
+      code: 'APPROVAL_ALREADY_PENDING',
+    });
+
+    expect(outbox.publish).toHaveBeenCalledTimes(0);
+  });
+
+  test('requestApprovalSignatures: a deployed pool is never claimable', async () => {
+    const pool = await pools.createPool(SIGNATURE_POOL);
+    await pools.updatePool(pool._id.toString(), { poolAddress: '0x00000000000000000000000000000000000000bb' });
+
+    await expect(
+      service.requestApprovalSignatures({
+        id: pool._id.toString(),
+        ownerWallet: OWNER_WALLET,
+        deployerWallet: DEPLOYER_WALLET,
+        createPoolFeeRatio: CREATE_POOL_FEE_RATIO,
+        holdToken: HOLD_TOKEN,
+      }),
+    ).rejects.toMatchObject({
+      statusCode: 409,
+      code: 'APPROVAL_ALREADY_PENDING',
+    });
+
+    expect(outbox.publish).toHaveBeenCalledTimes(0);
   });
 
   for (const { name, poolData, message } of SIGNATURE_VALIDATION_CASES) {
@@ -603,47 +676,24 @@ describe('PoolService (unit, fake repositories and clients)', () => {
           ownerWallet: OWNER_WALLET,
           deployerWallet: DEPLOYER_WALLET,
           createPoolFeeRatio: CREATE_POOL_FEE_RATIO,
+          holdToken: HOLD_TOKEN,
         }),
       ).rejects.toMatchObject({ statusCode: 400, code: 'VALIDATION_ERROR', message });
 
-      expect(signersManager.createSignatureTask.post).toHaveBeenCalledTimes(0);
+      expect(outbox.publish).toHaveBeenCalledTimes(0);
     });
   }
 
-  test('requestApprovalSignatures: rejects with 404 NOT_FOUND when the chain has no network config', async () => {
-    // The fake repository does not validate chain ids, so an unsupported chain
-    // can be seeded directly to reach the network lookup.
-    const pool = await pools.createPool({ ...SIGNATURE_POOL, chainId: '1' });
-
-    await expect(
-      service.requestApprovalSignatures({
-        id: pool._id.toString(),
-        ownerWallet: OWNER_WALLET,
-        deployerWallet: DEPLOYER_WALLET,
-        createPoolFeeRatio: CREATE_POOL_FEE_RATIO,
-        holdToken: HOLD_TOKEN,
-      }),
-    ).rejects.toMatchObject({
-      statusCode: 404,
-      code: 'NOT_FOUND',
-      message: 'Network configuration not found for chain ID 1',
-    });
-
-    expect(signersManager.createSignatureTask.post).toHaveBeenCalledTimes(0);
-  });
-
-  test('requestApprovalSignatures: propagates a signers-manager error without storing a task', async () => {
+  test('requestApprovalSignatures: queues nothing when the outbox rejects', async () => {
     const pool = await pools.createPool(SIGNATURE_POOL);
-    const taskError = new AppError({
-      message: 'Signers manager unavailable',
-      statusCode: 502,
-      code: 'UPSTREAM_ERROR',
+    const outboxError = new AppError({
+      message: 'Exchange "validate.exchange" is not registered in the RabbitMQ client',
+      statusCode: 500,
+      code: 'INTERNAL_ERROR',
     });
-    signersManager.createSignatureTask.post.mockImplementationOnce(async () => ({
-      data: null,
-      error: taskError,
-      status: 502,
-    }));
+    outbox.publish.mockImplementationOnce(async () => {
+      throw outboxError;
+    });
 
     await expect(
       service.requestApprovalSignatures({
@@ -653,61 +703,7 @@ describe('PoolService (unit, fake repositories and clients)', () => {
         createPoolFeeRatio: CREATE_POOL_FEE_RATIO,
         holdToken: HOLD_TOKEN,
       }),
-    ).rejects.toBe(taskError);
-
-    expect(pools.store.get(pool._id.toString())!.approvalSignaturesTaskId).toBeUndefined();
-  });
-
-  test('rejectApprovalSignatures: rejects a deployed pool with 403 NOT_ALLOWED', async () => {
-    const created = await service.createPool(POOL);
-    await pools.updatePool(created.id, { poolAddress: POOL_ADDRESS });
-
-    await expect(service.rejectApprovalSignatures(created.id)).rejects.toMatchObject({
-      statusCode: 403,
-      code: 'NOT_ALLOWED',
-      message: 'Pool deployed!',
-    });
-  });
-
-  test('rejectApprovalSignatures: rejects when there is no active approval signatures task', async () => {
-    const created = await service.createPool(POOL);
-
-    await expect(service.rejectApprovalSignatures(created.id)).rejects.toMatchObject({
-      statusCode: 403,
-      code: 'NOT_ALLOWED',
-      message: 'Pool has no active approval signatures task',
-    });
-  });
-
-  test('rejectApprovalSignatures: rejects before the task expires', async () => {
-    const created = await service.createPool(POOL);
-    await pools.updatePool(created.id, {
-      approvalSignaturesTaskId: 'task-1',
-      approvalSignaturesTaskExpired: Math.floor(Date.now() / 1000) + 3600,
-    });
-
-    await expect(service.rejectApprovalSignatures(created.id)).rejects.toMatchObject({
-      statusCode: 403,
-      code: 'NOT_ALLOWED',
-      message: 'Cannot reject approval signatures before expiration',
-    });
-  });
-
-  test('rejectApprovalSignatures: clears the task once it has expired', async () => {
-    const created = await service.createPool(POOL);
-    await pools.updatePool(created.id, {
-      approvalSignaturesTaskId: 'task-1',
-      approvalSignaturesTaskExpired: Math.floor(Date.now() / 1000) - 3600,
-    });
-
-    await expect(service.rejectApprovalSignatures(created.id)).resolves.toBeUndefined();
-
-    // Note: the pool flow passes `null` explicitly (the business flow passes
-    // `undefined` instead) - mirroring the current implementation.
-    expect(pools.updatePool).toHaveBeenLastCalledWith(created.id, {
-      approvalSignaturesTaskId: null,
-      approvalSignaturesTaskExpired: null,
-    });
+    ).rejects.toBe(outboxError);
   });
 
   test('syncPoolAfterDeployment: maps the deployment event and publishes the redis event', async () => {

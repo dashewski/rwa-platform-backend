@@ -27,6 +27,7 @@ type Business {
   fileId: String
   approvalSignaturesTaskId: String
   approvalSignaturesTaskExpired: Float
+  approvalSignaturesTaskAvailableAt: Float!
   createRWAFee: String
   deployFeeToken: String
   country: String
@@ -105,6 +106,7 @@ type Pool {
   # Approval
   approvalSignaturesTaskId: String
   approvalSignaturesTaskExpired: Float
+  approvalSignaturesTaskAvailableAt: Float!
   createPoolFeeRatio: String
 
   # Evaluation
@@ -168,6 +170,7 @@ input CreatePoolWithAIInput {
 input CreatePoolInput {
   name: String!
   businessId: String!
+  holdToken: String
   entryFeePercent: String
   exitFeePercent: String
   expectedHoldAmount: String
@@ -195,6 +198,7 @@ input EditPoolInput {
 input EditPoolDataInput {
   chainId: String
   name: String
+  holdToken: String
   entryFeePercent: String
   exitFeePercent: String
   expectedHoldAmount: String
@@ -270,14 +274,12 @@ extend type Mutation {
   createBusiness(input: CreateBusinessInput!): Business!
   editBusiness(input: EditBusinessInput!): Business!
   requestBusinessApprovalSignatures(input: RequestBusinessApprovalSignaturesInput!): ApprovalSignaturesResponse!
-  rejectBusinessApprovalSignatures(id: ID!): Boolean!
 
   # Pool mutations
   createPoolWithAI(input: CreatePoolWithAIInput!): Pool!
   createPool(input: CreatePoolInput!): Pool!
   editPool(input: EditPoolInput!): Pool!
   requestPoolApprovalSignatures(input: RequestPoolApprovalSignaturesInput!): ApprovalSignaturesResponse!
-  rejectPoolApprovalSignatures(id: ID!): Boolean!
 }
 
 extend type Subscription {

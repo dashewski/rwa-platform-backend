@@ -21,67 +21,58 @@ export class ValidationTasksService {
   @TraceDecorator()
   @MetricsDecorator()
   @LogDecorator({
-    args: (a) => ({ method: a[0].method, target: a[0].target }),
+    args: (a) => ({ taskId: a[0].taskId, method: a[0].method, target: a[0].target }),
   })
-  async createTask(data: {
-    method: string;
-    target: string;
-    ownerId: string;
-    ownerType: string;
-    requiredSignatures: number;
-    expired: number;
-  }) {
+  async createTask(
+    data: {
+      taskId: string;
+      method: string;
+      target: string;
+      ownerId: string;
+      ownerType: string;
+      requiredSignatures: number;
+      expired: number;
+    },
+    commitInbox: () => Promise<void>,
+  ) {
     setSpanAttributes({
+      taskId: data.taskId,
       entityId: data.target,
       entityType: data.ownerType,
       method: data.method,
     });
 
-    const active = await this.validationTaskRepository.findActive(data.method, data.target);
+    if (data.expired < Math.floor(Date.now() / 1000)) {
+      await commitInbox();
 
-    if (active) {
-      throw new AppError({
-        message: `Validation task for ${data.method} ${data.target} is already active`,
-        statusCode: 429,
-        code: 'VALIDATION_TASK_ACTIVE',
-      });
+      return;
     }
 
-    let taskId = '';
-
-    try {
-      await mongoose.connection.transaction(async () => {
-        const task = await this.validationTaskRepository.create(data);
-
-        taskId = task._id.toString();
-
-        await this.outboxPublisher.publish(
-          this.outboxPublisher.rabbitClient.getValidationExchange(),
-          'task',
-          {
-            taskId,
-            method: data.method,
-            target: data.target,
-            expired: data.expired,
-          },
-          taskId,
-        );
+    await mongoose.connection.transaction(async () => {
+      await this.validationTaskRepository.upsert({
+        _id: data.taskId,
+        method: data.method,
+        target: data.target,
+        ownerId: data.ownerId,
+        ownerType: data.ownerType,
+        requiredSignatures: data.requiredSignatures,
+        expired: data.expired,
       });
-    } catch (error) {
-      if ((error as { code?: number }).code === 11000) {
-        throw new AppError({
-          message: `Validation task for ${data.method} ${data.target} already exists`,
-          statusCode: 429,
-          code: 'VALIDATION_TASK_ACTIVE',
-        });
-      }
 
-      throw error;
-    }
+      await this.outboxPublisher.publish(
+        this.outboxPublisher.rabbitClient.getValidationExchange(),
+        'task',
+        {
+          taskId: data.taskId,
+          method: data.method,
+          target: data.target,
+          expired: data.expired,
+        },
+        data.taskId,
+      );
 
-    const task = await this.validationTaskRepository.findById(taskId);
-
-    return this.mapTask(task, []);
+      await commitInbox();
+    });
   }
 
   @TraceDecorator()
@@ -119,6 +110,15 @@ export class ValidationTasksService {
     setSpanAttributes({ taskId });
 
     const task = await this.validationTaskRepository.findById(taskId);
+
+    if (!task) {
+      throw new AppError({
+        message: `ValidationTask ${taskId} not found`,
+        statusCode: 404,
+        code: 'NOT_FOUND',
+      });
+    }
+
     const signatures = await this.validationSignatureRepository.findByTaskId(taskId);
 
     return this.mapTask(task, signatures);

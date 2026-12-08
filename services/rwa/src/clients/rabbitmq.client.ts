@@ -12,6 +12,10 @@ export class RabbitMQClient extends BaseRabbitMQClient {
     return 'evaluation.results';
   }
 
+  getValidationExchange() {
+    return 'validate.exchange';
+  }
+
   getEvaluationResultsQueue() {
     return 'evaluation.results';
   }
@@ -32,6 +36,11 @@ export class RabbitMQClient extends BaseRabbitMQClient {
     return {
       exchanges: {
         [this.getEvaluationResultsExchange()]: {
+          type: 'direct' as const,
+          options: { durable: true },
+          allowUnrouted: false,
+        },
+        [this.getValidationExchange()]: {
           type: 'direct' as const,
           options: { durable: true },
           allowUnrouted: false,

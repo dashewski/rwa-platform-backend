@@ -372,13 +372,12 @@ services:
       SERVICE_VERSION: ${LOYALTY_SERVICE_VERSION}
       MONGODB_DBNAME: ${LOYALTY_MONGODB_DBNAME}
       CHAIN_IDS: ${CHAIN_IDS}
-      TREASURIES: ${TREASURIES}
+      REFERRAL_TREASURIES: ${REFERRAL_TREASURIES}
       OTEL_SERVICE_NAME: ${LOYALTY_SERVICE_NAME}
       OTEL_RESOURCE_ATTRIBUTES: service.name=${LOYALTY_SERVICE_NAME},service.version=${LOYALTY_SERVICE_VERSION},deployment.environment=${DEPLOYMENT_ENVIRONMENT}
       PORT: ${LOYALTY_PORT}
       LOYALTY_REFERRAL_REWARD_BASIS_POINTS: ${LOYALTY_REFERRAL_REWARD_BASIS_POINTS}
       LOYALTY_FEE_TOKEN_DECIMALS: ${LOYALTY_FEE_TOKEN_DECIMALS}
-      SIGNERS_MANAGER_URL: ${SIGNERS_MANAGER_SERVICE_URL}
     volumes: *monitoring-volumes
     networks:
       - app-network
@@ -418,7 +417,7 @@ services:
       BLOG_SERVICE_URL: ${BLOG_SERVICE_URL}
       FAQ_SERVICE_URL: ${FAQ_SERVICE_URL}
       COMPANY_SERVICE_URL: ${COMPANY_SERVICE_URL}
-      SIGNERS_MANAGER_SERVICE_URL: ${SIGNERS_MANAGER_SERVICE_URL}
+      VALIDATORS_POOL_SERVICE_URL: ${VALIDATORS_POOL_SERVICE_URL}
       CHARTS_SERVICE_URL: ${CHARTS_SERVICE_URL}
       REACTIONS_SERVICE_URL: ${REACTIONS_SERVICE_URL}
       LOYALTY_SERVICE_URL: ${LOYALTY_SERVICE_URL}
@@ -523,7 +522,6 @@ services:
       MONGODB_DBNAME: ${RWA_MONGODB_DBNAME}
       PORT: ${RWA_PORT}
       REDIS_URL: ${REDIS_URL}
-      SIGNERS_MANAGER_URL: ${SIGNERS_MANAGER_SERVICE_URL}
       BASE_DOMAIN: ${BASE_DOMAIN}
       PLACEHOLDER_IMAGE_PATH: ${PLACEHOLDER_IMAGE_PATH}
       FILES_URL_PATH: ${FILES_URL_PATH}
@@ -538,81 +536,93 @@ services:
       redis:
         condition: service_healthy
 
-  signer-1:
+  validators-pool:
+    container_name: validators-pool
     restart: unless-stopped
     build:
       context: ../..
-      dockerfile: services/signer/Dockerfile
-    environment:
-      <<: [*mongo-env, *monitoring-env, *rabbit-env]
-      SERVICE_NAME: ${SIGNER_1_SERVICE_NAME}
-      SERVICE_VERSION: ${SIGNER_1_SERVICE_VERSION}
-      MONGODB_DBNAME: ${SIGNER_1_MONGODB_DBNAME}
-      PORT: ${SIGNER_1_PORT}
-      SIGNER_PRIVATE_KEY: ${SIGNER_1_PRIVATE_KEY}
-    volumes: *monitoring-volumes
-    networks:
-      - app-network
-    depends_on:
-      mongodb:
-        condition: service_healthy
-      rabbitmq:
-        condition: service_healthy
-
-  signer-2:
-    restart: unless-stopped
-    build:
-      context: ../..
-      dockerfile: services/signer/Dockerfile
-    environment:
-      <<: [*mongo-env, *monitoring-env, *rabbit-env]
-      SERVICE_NAME: ${SIGNER_2_SERVICE_NAME}
-      SERVICE_VERSION: ${SIGNER_2_SERVICE_VERSION}
-      MONGODB_DBNAME: ${SIGNER_2_MONGODB_DBNAME}
-      PORT: ${SIGNER_2_PORT}
-      SIGNER_PRIVATE_KEY: ${SIGNER_2_PRIVATE_KEY}
-    volumes: *monitoring-volumes
-    networks:
-      - app-network
-    depends_on:
-      mongodb:
-        condition: service_healthy
-      rabbitmq:
-        condition: service_healthy
-
-  signer-3:
-    restart: unless-stopped
-    build:
-      context: ../..
-      dockerfile: services/signer/Dockerfile
-    environment:
-      <<: [*mongo-env, *monitoring-env, *rabbit-env]
-      SERVICE_NAME: ${SIGNER_3_SERVICE_NAME}
-      SERVICE_VERSION: ${SIGNER_3_SERVICE_VERSION}
-      MONGODB_DBNAME: ${SIGNER_3_MONGODB_DBNAME}
-      PORT: ${SIGNER_3_PORT}
-      SIGNER_PRIVATE_KEY: ${SIGNER_3_PRIVATE_KEY}
-    volumes: *monitoring-volumes
-    networks:
-      - app-network
-    depends_on:
-      mongodb:
-        condition: service_healthy
-      rabbitmq:
-        condition: service_healthy
-
-  signers-manager:
-    container_name: signers-manager
-    restart: unless-stopped
-    build:
-      context: ../..
-      dockerfile: services/signers-manager/Dockerfile
+      dockerfile: services/validators-pool/Dockerfile
     environment:
       <<: [*monitoring-env, *mongo-env, *rabbit-env]
-      SERVICE_NAME: ${SIGNERS_MANAGER_SERVICE_NAME}
-      SERVICE_VERSION: ${SIGNERS_MANAGER_SERVICE_VERSION}
-      MONGODB_DBNAME: ${SIGNERS_MANAGER_MONGODB_DBNAME}
-      PORT: ${SIGNERS_MANAGER_PORT}
+      SERVICE_NAME: ${VALIDATORS_POOL_SERVICE_NAME}
+      SERVICE_VERSION: ${VALIDATORS_POOL_SERVICE_VERSION}
+      MONGODB_DBNAME: ${VALIDATORS_POOL_MONGODB_DBNAME}
+      PORT: ${VALIDATORS_POOL_PORT}
+    volumes: *monitoring-volumes
+    networks:
+      - app-network
+    depends_on:
+      mongodb:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  validator-1:
+    restart: unless-stopped
+    build:
+      context: ../..
+      dockerfile: services/validator/Dockerfile
+    environment:
+      <<: [*mongo-env, *monitoring-env, *rabbit-env]
+      SERVICE_NAME: ${VALIDATOR_1_SERVICE_NAME}
+      SERVICE_VERSION: ${VALIDATOR_1_SERVICE_VERSION}
+      MONGODB_DBNAME: ${VALIDATOR_1_MONGODB_DBNAME}
+      PORT: ${VALIDATOR_1_PORT}
+      VALIDATOR_PRIVATE_KEY: ${VALIDATOR_1_PRIVATE_KEY}
+      RWA_URL: ${RWA_SERVICE_URL}
+      LOYALTY_URL: ${LOYALTY_SERVICE_URL}
+      FACTORIES: ${FACTORIES}
+      REFERRAL_TREASURIES: ${REFERRAL_TREASURIES}
+    volumes: *monitoring-volumes
+    networks:
+      - app-network
+    depends_on:
+      mongodb:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  validator-2:
+    restart: unless-stopped
+    build:
+      context: ../..
+      dockerfile: services/validator/Dockerfile
+    environment:
+      <<: [*mongo-env, *monitoring-env, *rabbit-env]
+      SERVICE_NAME: ${VALIDATOR_2_SERVICE_NAME}
+      SERVICE_VERSION: ${VALIDATOR_2_SERVICE_VERSION}
+      MONGODB_DBNAME: ${VALIDATOR_2_MONGODB_DBNAME}
+      PORT: ${VALIDATOR_2_PORT}
+      VALIDATOR_PRIVATE_KEY: ${VALIDATOR_2_PRIVATE_KEY}
+      RWA_URL: ${RWA_SERVICE_URL}
+      LOYALTY_URL: ${LOYALTY_SERVICE_URL}
+      FACTORIES: ${FACTORIES}
+      REFERRAL_TREASURIES: ${REFERRAL_TREASURIES}
+    volumes: *monitoring-volumes
+    networks:
+      - app-network
+    depends_on:
+      mongodb:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  validator-3:
+    restart: unless-stopped
+    build:
+      context: ../..
+      dockerfile: services/validator/Dockerfile
+    environment:
+      <<: [*mongo-env, *monitoring-env, *rabbit-env]
+      SERVICE_NAME: ${VALIDATOR_3_SERVICE_NAME}
+      SERVICE_VERSION: ${VALIDATOR_3_SERVICE_VERSION}
+      MONGODB_DBNAME: ${VALIDATOR_3_MONGODB_DBNAME}
+      PORT: ${VALIDATOR_3_PORT}
+      VALIDATOR_PRIVATE_KEY: ${VALIDATOR_3_PRIVATE_KEY}
+      RWA_URL: ${RWA_SERVICE_URL}
+      LOYALTY_URL: ${LOYALTY_SERVICE_URL}
+      FACTORIES: ${FACTORIES}
+      REFERRAL_TREASURIES: ${REFERRAL_TREASURIES}
     volumes: *monitoring-volumes
     networks:
       - app-network

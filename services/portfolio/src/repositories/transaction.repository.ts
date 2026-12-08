@@ -1,5 +1,5 @@
 import { AppError } from '@shared/errors/app-errors';
-import type { FilterQuery, SortOrder } from 'mongoose';
+import mongoose, { type FilterQuery, type SortOrder } from 'mongoose';
 import { TransactionEntity } from '../models/entity/transaction.entity';
 import type { ITransactionEntity } from '../models/entity/transaction.entity';
 import { TraceDecorator } from '@shared/monitoring/src/traceDecorator';
@@ -20,10 +20,14 @@ export class TransactionRepository {
       | 'transactionHash'
       | 'logIndex'
       | 'blockNumber'
-      | 'amount'
-    >,
+    > & {
+      amount: string;
+    },
   ) {
-    const transaction = await this.model.create(data);
+    const transaction = await this.model.create({
+      ...data,
+      amount: mongoose.Types.Decimal128.fromString(data.amount),
+    });
     return transaction.toObject();
   }
 

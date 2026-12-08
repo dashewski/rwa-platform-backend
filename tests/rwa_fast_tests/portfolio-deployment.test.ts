@@ -16,7 +16,7 @@ import {
   REQUEST_POOL_APPROVAL_SIGNATURES,
   GET_POOL,
 } from "../utils/graphql/schema/rwa";
-import { GET_SIGNATURE_TASK } from "../utils/graphql/schema/signers-manager";
+import { GET_VALIDATION_TASK } from "../utils/graphql/schema/validators-pool";
 import { requestGas, requestHold } from "../utils/requestTokens";
 import { writeFile } from "fs/promises";
 import { join } from "path";
@@ -88,15 +88,14 @@ describe("Portfolio Deployment", () => {
     );
     business1Id = business1Result.data.createBusiness.id;
 
-    // Request signatures for first business
+    // Request signatures for first business. feesTokenAddress is the fee token: it
+    // keys the loyalty tier and becomes deployFeeToken in the signed preimage.
     const signatures1Result = await makeGraphQLRequest(
       REQUEST_BUSINESS_APPROVAL_SIGNATURES,
       {
         input: {
           id: business1Id,
-          ownerWallet: wallet.address,
-          deployerWallet: wallet.address,
-          createRWAFee: "100"
+          feesTokenAddress: HOLD_TOKEN_ADDRESS,
         },
       },
       accessToken
@@ -107,7 +106,7 @@ describe("Portfolio Deployment", () => {
 
     // Get signatures for first business
     const task1Result = await makeGraphQLRequest(
-      GET_SIGNATURE_TASK,
+      GET_VALIDATION_TASK,
       {
         input: {
           taskId: signatures1Result.data.requestBusinessApprovalSignatures.taskId,
@@ -116,17 +115,20 @@ describe("Portfolio Deployment", () => {
       accessToken
     );
 
-    const signatures1 = task1Result.data.getSignatureTask.signatures;
-    const signers1 = signatures1.map((sig: any) => ethers.getAddress(sig.signer));
+    const signatures1 = task1Result.data.getValidationTask.signatures;
+    const signers1 = signatures1.map((sig: any) => ethers.getAddress(sig.validator));
     const signatureValues1 = signatures1.map((sig: any) => sig.signature);
-    const expired1 = task1Result.data.getSignatureTask.expired;
+    const expired1 = task1Result.data.getValidationTask.expired;
+
+    // The preimage snapshot the backend froze at request time.
+    const business1 = (await makeGraphQLRequest(GET_BUSINESS, { id: business1Id }, accessToken)).data.getBusiness;
 
     // Deploy first business contract
     const factory = new ethers.Contract(
       FACTORY_ADDRESS,
       [
-        "function deployRWA(uint256 createRWAFee, string calldata entityId, string calldata entityOwnerId, string calldata entityOwnerType, address owner, address[] calldata signers, bytes[] calldata signatures, uint256 expired)",
-        "function deployPool(uint256 createPoolFeeRatio, string calldata entityId, address rwa, uint256 expectedHoldAmount, uint256 expectedRwaAmount, uint256 priceImpactPercent, uint256 rewardPercent, uint256 entryPeriodStart, uint256 entryPeriodExpired, uint256 completionPeriodExpired, uint256 entryFeePercent, uint256 exitFeePercent, bool fixedSell, bool allowEntryBurn, bool awaitCompletionExpired, bool floatingOutTranchesTimestamps, uint256[] calldata outgoingTranches, uint256[] calldata outgoingTranchTimestamps, uint256[] calldata incomingTranches, uint256[] calldata incomingTrancheExpired, address[] calldata signers, bytes[] calldata signatures, uint256 expired)",
+        "function deployRWA(address feeToken, uint256 createRWAFee, string calldata entityId, string calldata entityOwnerId, string calldata entityOwnerType, address owner, address[] calldata signers, bytes[] calldata signatures, uint256 expired)",
+        "function deployPool(address holdToken, uint256 createPoolFeeRatio, string calldata entityId, address rwa, uint256 expectedHoldAmount, uint256 expectedRwaAmount, uint256 priceImpactPercent, uint256 rewardPercent, uint256 entryPeriodStart, uint256 entryPeriodExpired, uint256 completionPeriodExpired, uint256 entryFeePercent, uint256 exitFeePercent, bool fixedSell, bool allowEntryBurn, bool awaitCompletionExpired, bool floatingOutTranchesTimestamps, uint256[] calldata outgoingTranches, uint256[] calldata outgoingTranchTimestamps, uint256[] calldata incomingTranches, uint256[] calldata incomingTrancheExpired, address[] calldata signers, bytes[] calldata signatures, uint256 expired)",
     ],
       wallet
     );
@@ -139,11 +141,12 @@ describe("Portfolio Deployment", () => {
     const approveTx1 = await holdToken.approve(FACTORY_ADDRESS, ethers.MaxUint256);
     await approveTx1.wait(1)
     const deploy1Tx = await factory.deployRWA(
-      '100',
-      business1Id,
-      companyId,
-      "company",
-      wallet.address,
+      business1.deployFeeToken,
+      business1.createRWAFee,
+      business1.id,
+      business1.ownerId,
+      business1.ownerType,
+      business1.ownerWallet,
       signers1,
       signatureValues1,
       expired1,
@@ -191,9 +194,7 @@ describe("Portfolio Deployment", () => {
       {
         input: {
           id: business2Id,
-          ownerWallet: wallet.address,
-          deployerWallet: wallet.address,
-          createRWAFee: "100"
+          feesTokenAddress: HOLD_TOKEN_ADDRESS,
         },
       },
       accessToken
@@ -204,7 +205,7 @@ describe("Portfolio Deployment", () => {
 
     // Get signatures for second business
     const task2Result = await makeGraphQLRequest(
-      GET_SIGNATURE_TASK,
+      GET_VALIDATION_TASK,
       {
         input: {
           taskId: signatures2Result.data.requestBusinessApprovalSignatures.taskId,
@@ -213,18 +214,21 @@ describe("Portfolio Deployment", () => {
       accessToken
     );
 
-    const signatures2 = task2Result.data.getSignatureTask.signatures;
-    const signers2 = signatures2.map((sig: any) => ethers.getAddress(sig.signer));
+    const signatures2 = task2Result.data.getValidationTask.signatures;
+    const signers2 = signatures2.map((sig: any) => ethers.getAddress(sig.validator));
     const signatureValues2 = signatures2.map((sig: any) => sig.signature);
-    const expired2 = task2Result.data.getSignatureTask.expired;
+    const expired2 = task2Result.data.getValidationTask.expired;
+
+    const business2 = (await makeGraphQLRequest(GET_BUSINESS, { id: business2Id }, accessToken)).data.getBusiness;
 
     // Deploy second business contract
     const deploy2Tx = await factory.deployRWA(
-      '100',
-      business2Id,
-      companyId,
-      "company",
-      wallet.address,
+      business2.deployFeeToken,
+      business2.createRWAFee,
+      business2.id,
+      business2.ownerId,
+      business2.ownerType,
+      business2.ownerWallet,
       signers2,
       signatureValues2,
       expired2,
@@ -320,9 +324,7 @@ describe("Portfolio Deployment", () => {
       {
         input: {
           id: pool1Id,
-          ownerWallet: wallet.address,
-          deployerWallet: wallet.address,
-          createPoolFeeRatio: "100"
+          feesTokenAddress: HOLD_TOKEN_ADDRESS,
         },
       },
       accessToken
@@ -341,7 +343,7 @@ describe("Portfolio Deployment", () => {
     );
 
     const poolTask1Result = await makeGraphQLRequest(
-      GET_SIGNATURE_TASK,
+      GET_VALIDATION_TASK,
       {
         input: {
           taskId: poolSig1Result.data.requestPoolApprovalSignatures.taskId,
@@ -350,16 +352,17 @@ describe("Portfolio Deployment", () => {
       accessToken
     );
 
-    const poolSig1 = poolTask1Result.data.getSignatureTask.signatures;
-    const poolSigners1 = poolSig1.map((sig: any) => ethers.getAddress(sig.signer));
+    const poolSig1 = poolTask1Result.data.getValidationTask.signatures;
+    const poolSigners1 = poolSig1.map((sig: any) => ethers.getAddress(sig.validator));
     const poolSignatureValues1 = poolSig1.map((sig: any) => sig.signature);
-    const poolExpired1 = poolTask1Result.data.getSignatureTask.expired;
+    const poolExpired1 = poolTask1Result.data.getValidationTask.expired;
 
     // Deploy first pool contract
     const pool1 = pool1Data.data.getPool;
     const deployPool1Tx = await factory.deployPool(
-      '100',
-      pool1Id,
+      pool1.holdToken,
+      pool1.createPoolFeeRatio,
+      pool1.id,
       pool1.rwaAddress,
       BigInt(pool1.expectedHoldAmount),
       BigInt(pool1.expectedRwaAmount),
@@ -438,9 +441,7 @@ describe("Portfolio Deployment", () => {
       {
         input: {
           id: pool2Id,
-          ownerWallet: wallet.address,
-          deployerWallet: wallet.address,
-          createPoolFeeRatio: "100"
+          feesTokenAddress: HOLD_TOKEN_ADDRESS,
         },
       },
       accessToken
@@ -459,7 +460,7 @@ describe("Portfolio Deployment", () => {
     );
 
     const poolTask2Result = await makeGraphQLRequest(
-      GET_SIGNATURE_TASK,
+      GET_VALIDATION_TASK,
       {
         input: {
           taskId: poolSig2Result.data.requestPoolApprovalSignatures.taskId,
@@ -468,16 +469,17 @@ describe("Portfolio Deployment", () => {
       accessToken
     );
 
-    const poolSig2 = poolTask2Result.data.getSignatureTask.signatures;
-    const poolSigners2 = poolSig2.map((sig: any) => ethers.getAddress(sig.signer));
+    const poolSig2 = poolTask2Result.data.getValidationTask.signatures;
+    const poolSigners2 = poolSig2.map((sig: any) => ethers.getAddress(sig.validator));
     const poolSignatureValues2 = poolSig2.map((sig: any) => sig.signature);
-    const poolExpired2 = poolTask2Result.data.getSignatureTask.expired;
+    const poolExpired2 = poolTask2Result.data.getValidationTask.expired;
 
     // Deploy second pool contract
     const pool2 = pool2Data.data.getPool;
     const deployPool2Tx = await factory.deployPool(
-      '100',
-      pool2Id,
+      pool2.holdToken,
+      pool2.createPoolFeeRatio,
+      pool2.id,
       pool2.rwaAddress,
       BigInt(pool2.expectedHoldAmount),
       BigInt(pool2.expectedRwaAmount),
@@ -556,9 +558,7 @@ describe("Portfolio Deployment", () => {
       {
         input: {
           id: pool3Id,
-          ownerWallet: wallet.address,
-          deployerWallet: wallet.address,
-          createPoolFeeRatio: "100"
+          feesTokenAddress: HOLD_TOKEN_ADDRESS,
         },
       },
       accessToken
@@ -577,7 +577,7 @@ describe("Portfolio Deployment", () => {
     );
 
     const poolTask3Result = await makeGraphQLRequest(
-      GET_SIGNATURE_TASK,
+      GET_VALIDATION_TASK,
       {
         input: {
           taskId: poolSig3Result.data.requestPoolApprovalSignatures.taskId,
@@ -586,16 +586,17 @@ describe("Portfolio Deployment", () => {
       accessToken
     );
 
-    const poolSig3 = poolTask3Result.data.getSignatureTask.signatures;
-    const poolSigners3 = poolSig3.map((sig: any) => ethers.getAddress(sig.signer));
+    const poolSig3 = poolTask3Result.data.getValidationTask.signatures;
+    const poolSigners3 = poolSig3.map((sig: any) => ethers.getAddress(sig.validator));
     const poolSignatureValues3 = poolSig3.map((sig: any) => sig.signature);
-    const poolExpired3 = poolTask3Result.data.getSignatureTask.expired;
+    const poolExpired3 = poolTask3Result.data.getValidationTask.expired;
 
     // Deploy third pool contract
     const pool3 = pool3Data.data.getPool;
     const deployPool3Tx = await factory.deployPool(
-      '100',
-      pool3Id,
+      pool3.holdToken,
+      pool3.createPoolFeeRatio,
+      pool3.id,
       pool3.rwaAddress,
       BigInt(pool3.expectedHoldAmount),
       BigInt(pool3.expectedRwaAmount),

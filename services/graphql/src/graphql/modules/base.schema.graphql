@@ -1,5 +1,10 @@
 scalar JSON
 
+enum ParentTypes {
+  business
+  pool
+}
+
 enum SortDirection {
   asc
   desc

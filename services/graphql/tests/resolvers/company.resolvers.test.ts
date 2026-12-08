@@ -483,16 +483,14 @@ describe('company resolvers (unit, fake context)', () => {
     });
 
     test('rejects a non-owner and never calls the client', async () => {
-      // NOTE: src throws 502 UPSTREAM_ERROR for a non-owner addMember (unlike the
-      // 403 FORBIDDEN used for member/delete/permission mutations) — mirrored faithfully.
       const fake = createFakeContext({ user: fakeUser });
       fake.services.ownership.getCompany.mockImplementation(async () => ({ ...COMPANY, ownerId: 'user-2' }));
 
       await expect(
         addMember!(null as never, { input: ADD_MEMBER_INPUT } as never, fake as unknown as GraphQLContext, INFO),
       ).rejects.toMatchObject({
-        statusCode: 502,
-        code: 'UPSTREAM_ERROR',
+        statusCode: 403,
+        code: 'FORBIDDEN',
         message: 'Only company owner can add members',
       });
 

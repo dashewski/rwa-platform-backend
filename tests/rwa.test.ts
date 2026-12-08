@@ -12,16 +12,14 @@ import {
   GET_BUSINESSES,
   UPDATE_BUSINESS_RISK_SCORE,
   REQUEST_BUSINESS_APPROVAL_SIGNATURES,
-  REJECT_BUSINESS_APPROVAL_SIGNATURES,
   CREATE_POOL,
   EDIT_POOL,
   GET_POOL,
   GET_POOLS,
   UPDATE_POOL_RISK_SCORE,
   REQUEST_POOL_APPROVAL_SIGNATURES,
-  REJECT_POOL_APPROVAL_SIGNATURES,
 } from "./utils/graphql/schema/rwa";
-import { GET_SIGNATURE_TASK } from "./utils/graphql/schema/signers-manager";
+import { GET_VALIDATION_TASK } from "./utils/graphql/schema/validators-pool";
 import { requestHold, requestGas } from "./utils/requestTokens";
 import { makePngFile } from "./utils/testFiles";
 
@@ -318,15 +316,15 @@ describe("RWA Flow", () => {
     });
 
     test("should deploy business contract", async () => {
-      // Request signatures
+      // Request signatures. feesTokenAddress is the fee token: it keys the loyalty
+      // tier and becomes deployFeeToken in the signed preimage. The wallet/fee
+      // inputs are deprecated and derived server-side.
       const sigResult = await makeGraphQLRequest(
         REQUEST_BUSINESS_APPROVAL_SIGNATURES,
         {
           input: {
             id: businessId,
-            ownerWallet: wallet.address,
-            deployerWallet: wallet.address,
-            createRWAFee: "100"
+            feesTokenAddress: HOLD_TOKEN_ADDRESS,
           },
         },
         accessToken
@@ -350,7 +348,7 @@ describe("RWA Flow", () => {
 
       // Get and verify signatures
       const taskResult = await makeGraphQLRequest(
-        GET_SIGNATURE_TASK,
+        GET_VALIDATION_TASK,
         {
           input: {
             taskId: businessApprovalSignaturesTaskId,
@@ -360,13 +358,17 @@ describe("RWA Flow", () => {
       );
 
       expect(taskResult.errors).toBeUndefined();
-      expect(taskResult.data.getSignatureTask).toBeDefined();
-      expect(taskResult.data.getSignatureTask.completed).toBe(true);
-      expect(taskResult.data.getSignatureTask.signatures).toBeArray();
-      expect(taskResult.data.getSignatureTask.signatures.length).toBeGreaterThan(0);
-      // return
-      // Request HOLD tokens and gas
-      await requestHold(accessToken, 500);
+      expect(taskResult.data.getValidationTask).toBeDefined();
+      expect(taskResult.data.getValidationTask.completed).toBe(true);
+      expect(taskResult.data.getValidationTask.signatures).toBeArray();
+      expect(taskResult.data.getValidationTask.signatures.length).toBeGreaterThan(0);
+
+      // The preimage snapshot the backend froze at request time.
+      const business = (await makeGraphQLRequest(GET_BUSINESS, { id: businessId }, accessToken)).data.getBusiness;
+
+      // Request HOLD tokens and gas: the fee is createRWAFee whole tokens (tier 1000
+      // for a fresh wallet), 500 would not cover the transferFrom.
+      await requestHold(accessToken, 2000);
       await requestGas(accessToken, 0.0035);
 
       // Wait for transactions to be mined
@@ -385,26 +387,27 @@ describe("RWA Flow", () => {
       );
       await approveTx.wait();
 
-      const signatures = taskResult.data.getSignatureTask.signatures;
-      const signers = signatures.map((sig: any) => ethers.getAddress(sig.signer));
+      const signatures = taskResult.data.getValidationTask.signatures;
+      const signers = signatures.map((sig: any) => ethers.getAddress(sig.validator));
       const signatureValues = signatures.map((sig: any) => sig.signature);
-      const expired = taskResult.data.getSignatureTask.expired;
+      const expired = taskResult.data.getValidationTask.expired;
 
       // Deploy RWA contract
       const factory = new ethers.Contract(
         FACTORY_ADDRESS,
         [
-          "function deployRWA(uint256 createRWAFee, string calldata entityId, string calldata entityOwnerId, string calldata entityOwnerType, address owner, address[] calldata signers, bytes[] calldata signatures, uint256 expired)",
+          "function deployRWA(address feeToken, uint256 createRWAFee, string calldata entityId, string calldata entityOwnerId, string calldata entityOwnerType, address owner, address[] calldata signers, bytes[] calldata signatures, uint256 expired)",
         ],
         wallet
       );
 
       const deployTx = await factory.deployRWA(
-        '100',
-        businessId,
-        companyId,
-        "company",
-        wallet.address,
+        business.deployFeeToken,
+        business.createRWAFee,
+        business.id,
+        business.ownerId,
+        business.ownerType,
+        business.ownerWallet,
         signers,
         signatureValues,
         expired,
@@ -709,15 +712,15 @@ describe("RWA Flow", () => {
     });
 
     test("should deploy pool contract", async () => {
-      // Request signatures
+      // Request signatures. feesTokenAddress is the hold token: it keys the loyalty
+      // tier and becomes holdToken in the signed preimage. The wallet/fee inputs are
+      // deprecated and derived server-side.
       const sigResult = await makeGraphQLRequest(
         REQUEST_POOL_APPROVAL_SIGNATURES,
         {
           input: {
             id: poolId,
-            ownerWallet: wallet.address,
-            deployerWallet: wallet.address,
-            createPoolFeeRatio: "100"
+            feesTokenAddress: HOLD_TOKEN_ADDRESS,
           },
         },
         accessToken
@@ -746,7 +749,7 @@ describe("RWA Flow", () => {
 
       // Get signatures from task result
       const taskResult = await makeGraphQLRequest(
-        GET_SIGNATURE_TASK,
+        GET_VALIDATION_TASK,
         {
           input: {
             taskId: poolApprovalSignaturesTaskId,
@@ -756,27 +759,34 @@ describe("RWA Flow", () => {
       );
 
       expect(taskResult.errors).toBeUndefined();
-      expect(taskResult.data.getSignatureTask).toBeDefined();
-      expect(taskResult.data.getSignatureTask.completed).toBe(true);
+      expect(taskResult.data.getValidationTask).toBeDefined();
+      expect(taskResult.data.getValidationTask.completed).toBe(true);
 
-      const signatures = taskResult.data.getSignatureTask.signatures;
-      const signers = signatures.map((sig: any) => ethers.getAddress(sig.signer));
+      // The pool fee is expectedHoldAmount * createPoolFeeRatio / 10000 (10% at the
+      // default tier), on top of what the business deployment already spent.
+      await requestHold(accessToken, 2000);
+      await requestGas(accessToken, 0.0035);
+      await new Promise(resolve => setTimeout(resolve, 10000));
+
+      const signatures = taskResult.data.getValidationTask.signatures;
+      const signers = signatures.map((sig: any) => ethers.getAddress(sig.validator));
       const signatureValues = signatures.map((sig: any) => sig.signature);
-      const approvalSignaturesExpired = taskResult.data.getSignatureTask.expired;
+      const approvalSignaturesExpired = taskResult.data.getValidationTask.expired;
 
       // Deploy pool contract
       const factory = new ethers.Contract(
         FACTORY_ADDRESS,
         [
-          "function deployPool(uint256 createPoolFeeRatio, string calldata entityId, address rwa, uint256 expectedHoldAmount, uint256 expectedRwaAmount, uint256 priceImpactPercent, uint256 rewardPercent, uint256 entryPeriodStart, uint256 entryPeriodExpired, uint256 completionPeriodExpired, uint256 entryFeePercent, uint256 exitFeePercent, bool fixedSell, bool allowEntryBurn, bool awaitCompletionExpired, bool floatingOutTranchesTimestamps, uint256[] calldata outgoingTranches, uint256[] calldata outgoingTranchTimestamps, uint256[] calldata incomingTranches, uint256[] calldata incomingTrancheExpired, address[] calldata signers, bytes[] calldata signatures, uint256 expired)"
+          "function deployPool(address holdToken, uint256 createPoolFeeRatio, string calldata entityId, address rwa, uint256 expectedHoldAmount, uint256 expectedRwaAmount, uint256 priceImpactPercent, uint256 rewardPercent, uint256 entryPeriodStart, uint256 entryPeriodExpired, uint256 completionPeriodExpired, uint256 entryFeePercent, uint256 exitFeePercent, bool fixedSell, bool allowEntryBurn, bool awaitCompletionExpired, bool floatingOutTranchesTimestamps, uint256[] calldata outgoingTranches, uint256[] calldata outgoingTranchTimestamps, uint256[] calldata incomingTranches, uint256[] calldata incomingTrancheExpired, address[] calldata signers, bytes[] calldata signatures, uint256 expired)"
         ],
         wallet
       );
 
       const pool = poolData.data.getPool;
       const deployTx = await factory.deployPool(
-        '100', // createPoolFeeRatio
-        poolId,
+        pool.holdToken,
+        pool.createPoolFeeRatio,
+        pool.id,
         pool.rwaAddress,
         BigInt(pool.expectedHoldAmount),
         BigInt(pool.expectedRwaAmount),
@@ -1204,34 +1214,6 @@ describe("RWA Flow", () => {
 
       const metadata = await metadataResponse.json();
       expect(metadata.image).toBe(poolImageUrl);
-    });
-  });
-return
-  describe("Cleanup", () => {
-    test("should reject pool approval signatures", async () => {
-      const result = await makeGraphQLRequest(
-        REJECT_POOL_APPROVAL_SIGNATURES,
-        {
-          id: poolId,
-        },
-        accessToken
-      );
-
-      expect(result.errors).toBeUndefined();
-      expect(result.data.rejectPoolApprovalSignatures).toBe(true);
-    });
-
-    test("should reject business approval signatures", async () => {
-      const result = await makeGraphQLRequest(
-        REJECT_BUSINESS_APPROVAL_SIGNATURES,
-        {
-          id: businessId,
-        },
-        accessToken
-      );
-
-      expect(result.errors).toBeUndefined();
-      expect(result.data.rejectBusinessApprovalSignatures).toBe(true);
     });
   });
 });

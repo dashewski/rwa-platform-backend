@@ -29,7 +29,7 @@ const referrerBalanceSchemaDefinition = {
     type: mongoose.Schema.Types.Decimal128,
     default: 0,
   },
-  taskId: {
+  approvalSignaturesTaskId: {
     type: String,
     trim: true,
   },
@@ -37,11 +37,13 @@ const referrerBalanceSchemaDefinition = {
     type: String,
     trim: true,
   },
-  taskExpiredAt: {
+  approvalSignaturesTaskExpired: {
     type: Number,
+    default: 0,
   },
-  taskCooldown: {
+  approvalSignaturesTaskAvailableAt: {
     type: Number,
+    default: 0,
   },
   createdAt: {
     type: Number,
@@ -64,7 +66,7 @@ referrerBalanceSchema.index(
   { referrerWallet: 1, referrerId: 1, chainId: 1, tokenAddress: 1 },
   { unique: true },
 );
-referrerBalanceSchema.index({ taskId: 1 });
+referrerBalanceSchema.index({ approvalSignaturesTaskId: 1 });
 referrerBalanceSchema.index({ createdAt: -1 });
 
 export type IReferrerBalanceEntity = InferRawDocType<typeof referrerBalanceSchemaDefinition> & {

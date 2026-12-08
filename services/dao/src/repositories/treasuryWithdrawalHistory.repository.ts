@@ -7,11 +7,6 @@ import { TraceDecorator } from '@shared/monitoring/src/traceDecorator';
 export class TreasuryWithdrawalHistoryRepository {
   constructor(private readonly model = TreasuryWithdrawalHistoryEntity) {}
 
-  /**
-   * Записывает один вывод из трежари по Treasury_Withdrawal.
-   * amount приходит строкой и здесь переводится в Decimal128.
-   * Ключ идемпотентности - уникальный индекс по transactionHash + logIndex.
-   */
   @TraceDecorator()
   async create(
     data: Pick<
@@ -28,9 +23,6 @@ export class TreasuryWithdrawalHistoryRepository {
     return doc.toObject();
   }
 
-  /**
-   * Все выводы на конкретный адрес, новые сверху.
-   */
   @TraceDecorator()
   async findByRecipient(to: string, chainId: string, limit: number = 100, offset: number = 0) {
     return await this.model
@@ -41,9 +33,6 @@ export class TreasuryWithdrawalHistoryRepository {
       .lean();
   }
 
-  /**
-   * Постраничная выборка выводов по произвольному фильтру.
-   */
   @TraceDecorator()
   async findAll(
     filter: FilterQuery<typeof this.model> = {},

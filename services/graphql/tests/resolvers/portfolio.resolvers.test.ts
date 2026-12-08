@@ -23,7 +23,7 @@ const BALANCE = {
   tokenId: '1',
   poolAddress: '0xpool',
   chainId: '8453',
-  balance: 1000,
+  balance: '1000',
   lastUpdateBlock: 19000000,
   createdAt: 1700000000,
   updatedAt: 1700000001,
@@ -39,7 +39,7 @@ const TRANSACTION: Transaction = {
   chainId: '8453',
   transactionHash: '0xhash',
   blockNumber: 19000000,
-  amount: 1000,
+  amount: '1000',
   createdAt: 1700000000,
   updatedAt: 1700000001,
 

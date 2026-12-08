@@ -2,51 +2,42 @@ import mongoose, { Schema, Types } from 'mongoose';
 import type { InferRawDocType } from 'mongoose';
 
 const treasuryWithdrawalHistorySchemaDefinition = {
-  /** Кому вывели средства из трежари, из Treasury_Withdrawal.to. */
   to: {
     type: String,
     required: true,
     trim: true,
   },
-  /** Адрес токена из события. Нулевой адрес означает вывод нативного ETH (Treasury.withdrawETH). */
   token: {
     type: String,
     required: true,
     trim: true,
   },
-  /** Выведенная сумма из события, без изменений. */
   amount: {
     type: mongoose.Schema.Types.Decimal128,
     required: true,
   },
-  /** Идентификатор сети. */
   chainId: {
     type: String,
     required: true,
     trim: true,
   },
-  /** Хеш транзакции вывода. Вместе с logIndex ключ идемпотентности. */
   transactionHash: {
     type: String,
     required: true,
     trim: true,
   },
-  /** Порядковый номер лога внутри транзакции. */
   logIndex: {
     type: Number,
     required: true,
   },
-  /** Номер блока вывода. */
   blockNumber: {
     type: Number,
     required: true,
   },
-  /** Время создания документа в базе, unix. */
   createdAt: {
     type: Number,
     default: () => Math.floor(Date.now() / 1000),
   },
-  /** Время последнего обновления документа в базе, unix. */
   updatedAt: {
     type: Number,
     default: () => Math.floor(Date.now() / 1000),

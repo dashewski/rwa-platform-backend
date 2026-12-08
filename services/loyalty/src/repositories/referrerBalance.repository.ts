@@ -1,5 +1,6 @@
 import type { FilterQuery, SortOrder } from 'mongoose';
 import mongoose from 'mongoose';
+import { AppError } from '@shared/errors/app-errors';
 import { ReferrerBalanceEntity } from '../models/entity/referrerBalance.entity';
 import { TraceDecorator } from '@shared/monitoring/src/traceDecorator';
 
@@ -61,14 +62,16 @@ export class ReferrerBalanceRepository {
   }
 
   @TraceDecorator()
-  async acquireWithdrawTask(
+  async reserveApprovalSignatures(
     referrerWallet: string,
     referrerId: string,
     chainId: string,
     tokenAddress: string,
-    now: number,
-    cooldown: number,
+    data: { taskId: string; expired: number; taskAmount: string },
   ) {
+    const now = Math.floor(Date.now() / 1000);
+    const graceSeconds = 300;
+
     const doc = await this.model
       .findOneAndUpdate(
         {
@@ -76,39 +79,27 @@ export class ReferrerBalanceRepository {
           referrerId,
           chainId,
           tokenAddress,
-          $or: [{ taskCooldown: { $exists: false } }, { taskCooldown: { $lt: now } }],
+          approvalSignaturesTaskAvailableAt: { $lte: now },
         },
-        { $set: { taskCooldown: cooldown } },
+        {
+          $set: {
+            approvalSignaturesTaskId: data.taskId,
+            approvalSignaturesTaskExpired: data.expired,
+            approvalSignaturesTaskAvailableAt: data.expired + graceSeconds,
+            taskAmount: data.taskAmount,
+          },
+        },
         { new: true },
       )
       .lean();
 
-    return doc;
-  }
-
-  @TraceDecorator()
-  async releaseWithdrawTask(referrerWallet: string, referrerId: string, chainId: string, tokenAddress: string) {
-    await this.model.updateOne(
-      { referrerWallet, referrerId, chainId, tokenAddress },
-      { $unset: { taskCooldown: '' } },
-    );
-  }
-
-  @TraceDecorator()
-  async setWithdrawTask(
-    referrerWallet: string,
-    referrerId: string,
-    chainId: string,
-    tokenAddress: string,
-    data: { taskId: string; taskAmount: string; taskExpiredAt: number; taskCooldown: number },
-  ) {
-    const doc = await this.model
-      .findOneAndUpdate(
-        { referrerWallet, referrerId, chainId, tokenAddress },
-        { $set: data },
-        { new: true, upsert: true, setDefaultsOnInsert: true },
-      )
-      .lean();
+    if (!doc) {
+      throw new AppError({
+        message: `Referrer balance ${referrerWallet} ${chainId} ${tokenAddress} already has an active approval signatures task`,
+        statusCode: 409,
+        code: 'APPROVAL_ALREADY_PENDING',
+      });
+    }
 
     return doc;
   }

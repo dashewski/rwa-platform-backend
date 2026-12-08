@@ -24,6 +24,7 @@ import {
 } from './fakes/tokenBalance.repository.fake';
 import { createFakeTransactionRepository, type FakeTransactionRepository } from './fakes/transaction.repository.fake';
 
+
 const OWNER_A = '0x1111111111111111111111111111111111111111';
 const OWNER_B = '0x2222222222222222222222222222222222222222';
 const TOKEN_ADDRESS = '0x3333333333333333333333333333333333333333';
@@ -66,8 +67,8 @@ describe('portfolio HTTP layer (component, fake repositories)', () => {
   });
 
   test('getBalances: returns mapped rows for the filtered owner', async () => {
-    await balances.updateBalance(OWNER_A, TOKEN_ADDRESS, '7', POOL_ADDRESS, CHAIN_ID, 100, 10);
-    await balances.updateBalance(OWNER_B, TOKEN_ADDRESS, '7', POOL_ADDRESS, CHAIN_ID, 55, 11);
+    await balances.updateBalance(OWNER_A, TOKEN_ADDRESS, '7', POOL_ADDRESS, CHAIN_ID, '100', 10);
+    await balances.updateBalance(OWNER_B, TOKEN_ADDRESS, '7', POOL_ADDRESS, CHAIN_ID, '55', 11);
 
     const response = await post(app, '/getBalances', { filter: { owner: OWNER_A } });
 
@@ -79,7 +80,7 @@ describe('portfolio HTTP layer (component, fake repositories)', () => {
       tokenId: '7',
       poolAddress: POOL_ADDRESS,
       chainId: CHAIN_ID,
-      balance: 100,
+      balance: '100',
       lastUpdateBlock: 10,
     });
     expect(typeof response.body[0].id).toBe('string');
@@ -88,9 +89,9 @@ describe('portfolio HTTP layer (component, fake repositories)', () => {
   });
 
   test('getBalances: filter and pagination are forwarded end-to-end', async () => {
-    await balances.updateBalance(OWNER_A, TOKEN_ADDRESS, '1', POOL_ADDRESS, CHAIN_ID, 10, 1);
-    await balances.updateBalance(OWNER_A, TOKEN_ADDRESS, '2', POOL_ADDRESS, CHAIN_ID, 20, 2);
-    await balances.updateBalance(OWNER_B, TOKEN_ADDRESS, '3', POOL_ADDRESS, CHAIN_ID, 30, 3);
+    await balances.updateBalance(OWNER_A, TOKEN_ADDRESS, '1', POOL_ADDRESS, CHAIN_ID, '10', 1);
+    await balances.updateBalance(OWNER_A, TOKEN_ADDRESS, '2', POOL_ADDRESS, CHAIN_ID, '20', 2);
+    await balances.updateBalance(OWNER_B, TOKEN_ADDRESS, '3', POOL_ADDRESS, CHAIN_ID, '30', 3);
 
     const all = await post(app, '/getBalances', {});
     expect(all.status).toBe(200);
@@ -120,7 +121,7 @@ describe('portfolio HTTP layer (component, fake repositories)', () => {
       transactionHash: '0xtx0001',
       logIndex: 0,
       blockNumber: 100,
-      amount: 250,
+      amount: '250',
     });
     await transactions.create({
       from: OWNER_B,
@@ -132,7 +133,7 @@ describe('portfolio HTTP layer (component, fake repositories)', () => {
       transactionHash: '0xtx0002',
       logIndex: 0,
       blockNumber: 101,
-      amount: 1.5,
+      amount: '1.5',
     });
 
     const response = await post(app, '/getTransactions', { filter: { from: OWNER_A } });
@@ -148,7 +149,7 @@ describe('portfolio HTTP layer (component, fake repositories)', () => {
       chainId: CHAIN_ID,
       transactionHash: '0xtx0001',
       blockNumber: 100,
-      amount: 250,
+      amount: '250',
     });
     expect(typeof response.body[0].id).toBe('string');
     expect(response.body[0]).not.toHaveProperty('_id');
@@ -166,7 +167,7 @@ describe('portfolio HTTP layer (component, fake repositories)', () => {
       transactionHash: '0xtx0001',
       logIndex: 0,
       blockNumber: 100,
-      amount: 1,
+      amount: '1',
     });
     await transactions.create({
       from: OWNER_B,
@@ -178,7 +179,7 @@ describe('portfolio HTTP layer (component, fake repositories)', () => {
       transactionHash: '0xtx0002',
       logIndex: 0,
       blockNumber: 101,
-      amount: 2,
+      amount: '2',
     });
 
     const response = await post(app, '/getTransactions', {});

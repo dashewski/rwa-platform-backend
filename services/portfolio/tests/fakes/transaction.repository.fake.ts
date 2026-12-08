@@ -29,7 +29,9 @@ export type FakeTransactionDoc = {
   transactionHash: string;
   logIndex: number;
   blockNumber: number;
-  amount: number;
+  // Stored as the decimal string the API returns; the real repository converts
+  // the incoming string to Decimal128 internally.
+  amount: string;
   createdAt: number;
   updatedAt: number;
 };

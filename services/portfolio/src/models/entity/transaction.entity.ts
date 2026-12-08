@@ -46,7 +46,7 @@ const transactionSchemaDefinition = {
     required: true,
   },
   amount: {
-    type: Number,
+    type: mongoose.Schema.Types.Decimal128,
     required: true,
   },
   createdAt: {

@@ -8,6 +8,7 @@ import { ReferrerWithdrawalRepository } from '../repositories/referrerWithdrawal
 import { ReferrerBalanceRepository } from '../repositories/referrerBalance.repository';
 import { UserFeesRepository } from '../repositories/userFees.repository';
 import { InboxConsumerMessageRepository } from '@shared/inbox-consumer';
+import { OutboxPublisherMessageRepository } from '@shared/outbox-publisher';
 import { withTraceSync, withTraceAsync } from '@shared/monitoring/src/tracing';
 
 export const createRepositoriesPlugin = async (mongoUri: string) => {
@@ -40,6 +41,11 @@ export const createRepositoriesPlugin = async (mongoUri: string) => {
     () => new InboxConsumerMessageRepository(),
   );
 
+  const outboxPublisherMessageRepository = withTraceSync(
+    'loyalty.init.repositories.outbox_publisher_message',
+    () => new OutboxPublisherMessageRepository(),
+  );
+
   await withTraceAsync('loyalty.init.repositories_plugin.mongoose', async (ctx) => {
     logger.info('Connecting to MongoDB', { uri: mongoUri });
     mongoose.connection.once('connected', () => {
@@ -58,6 +64,7 @@ export const createRepositoriesPlugin = async (mongoUri: string) => {
       .decorate('referrerBalanceRepository', referrerBalanceRepository)
       .decorate('userFeesRepository', userFeesRepository)
       .decorate('inboxConsumerMessageRepository', inboxConsumerMessageRepository)
+      .decorate('outboxPublisherMessageRepository', outboxPublisherMessageRepository)
       .onStop(async () => {
         await withTraceAsync('loyalty.stop.repositories_plugin', async () => {
           logger.info('Disconnecting from MongoDB');

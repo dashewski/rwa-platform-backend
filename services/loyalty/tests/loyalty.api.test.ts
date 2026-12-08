@@ -3,12 +3,13 @@
  *
  * The whole Elysia app is assembled in-process: the real controllers, the real
  * LoyaltyService and the real services/controllers plugins, with repositories
- * and the signers-manager client replaced by in-memory fakes. The repositories
+ * and the outbox publisher replaced by in-memory fakes. The repositories
  * and clients plugins are stand-ins that expose exactly the decorator names
  * src/plugins read. Requests go through app.handle() — no port is bound, no
  * broker and no database is involved. Run with `bun test` from services/loyalty.
  */
 import { beforeEach, describe, expect, test } from 'bun:test';
+import mongoose from 'mongoose';
 import { Elysia } from 'elysia';
 import { ErrorHandlerPlugin } from '@shared/errors/error-handler.plugin';
 import { createServicesPlugin } from '../src/plugins/services.plugin';
@@ -33,15 +34,16 @@ import {
   type FakeReferrerWithdrawalRepository,
 } from './fakes/referrerWithdrawal.repository.fake';
 import { createFakeUserFeesRepository, type FakeUserFeesRepository } from './fakes/userFees.repository.fake';
+import { LOCAL_DEPLOYMENT_ADDRESSES } from '../../../tests/utils/localAddresses';
 import {
-  createFakeSignersManagerClient,
-  FAKE_SIGNERS_TASK_ID,
-  type FakeSignersManagerClient,
-} from './fakes/signersManager.client.fake';
+  createFakeOutboxPublisherMessageRepository,
+  createFakeRabbitMQClient,
+  type FakeOutboxPublisherMessageRepository,
+} from './fakes/inbox-outbox.repositories.fake';
 
 const CHAIN_ID = '97';
 const UNSUPPORTED_CHAIN_ID = '56';
-const REFERRAL_TREASURY_ADDRESS = '0xcf56E77069cC2aBfA6c1Df9bfD4155F782697B9D';
+const REFERRAL_TREASURY_ADDRESS = LOCAL_DEPLOYMENT_ADDRESSES.ReferralTreasury;
 const USER_WALLET = '0x1111111111111111111111111111111111111111';
 const REFERRER_WALLET = '0x2222222222222222222222222222222222222222';
 const TOKEN_ADDRESS = '0x3333333333333333333333333333333333333333';
@@ -73,7 +75,8 @@ type FakeRepositories = {
 };
 
 type FakeClients = {
-  signers: FakeSignersManagerClient;
+  outbox: FakeOutboxPublisherMessageRepository;
+  rabbit: ReturnType<typeof createFakeRabbitMQClient>;
 };
 
 function buildApp(repositories: FakeRepositories, clients: FakeClients) {
@@ -84,10 +87,11 @@ function buildApp(repositories: FakeRepositories, clients: FakeClients) {
     .decorate('referrerBalanceRepository', repositories.balances)
     .decorate('referrerRewardRepository', repositories.rewards)
     .decorate('referrerWithdrawalRepository', repositories.withdrawals)
-    .decorate('userFeesRepository', repositories.userFees);
+    .decorate('userFeesRepository', repositories.userFees)
+    .decorate('outboxPublisherMessageRepository', clients.outbox);
 
   // Stand-in for createClientsPlugin: same decorator names, no network.
-  const clientsPlugin = new Elysia({ name: 'Clients' }).decorate('signersManagerClient', clients.signers);
+  const clientsPlugin = new Elysia({ name: 'Clients' }).decorate('rabbitMQClient', clients.rabbit);
 
   const servicesPlugin = createServicesPlugin(
     repositoriesPlugin as unknown as RepositoriesPlugin,
@@ -129,8 +133,15 @@ describe('loyalty HTTP layer (component, fake repositories and clients)', () => 
       userFees: createFakeUserFeesRepository(),
     };
     clients = {
-      signers: createFakeSignersManagerClient(),
+      outbox: createFakeOutboxPublisherMessageRepository(),
+      rabbit: createFakeRabbitMQClient(),
     };
+
+    // The withdraw-task flow writes the reservation and the outbox row in one transaction.
+    (mongoose.connection as unknown as { transaction: unknown }).transaction = async <T>(
+      fn: () => Promise<T>,
+    ): Promise<T> => fn();
+
     app = buildApp(repositories, clients);
   });
 
@@ -189,7 +200,7 @@ describe('loyalty HTTP layer (component, fake repositories and clients)', () => 
     expect(repositories.referrals.create).toHaveBeenCalledTimes(0);
   });
 
-  test('createReferrerWithdrawTask: creates a signature task and blocks the next call by cooldown', async () => {
+  test('createReferrerWithdrawTask: reserves the intent and blocks the next call', async () => {
     repositories.balances.seed({
       referrerWallet: REFERRER_WALLET,
       referrerId: 'referrer-1',
@@ -201,24 +212,27 @@ describe('loyalty HTTP layer (component, fake repositories and clients)', () => 
     const created = await post(app, '/createReferrerWithdrawTask', WITHDRAW_TASK_BODY);
 
     expect(created.status).toBe(200);
-    expect(created.body.taskId).toBe(FAKE_SIGNERS_TASK_ID);
+    expect(created.body.approvalSignaturesTaskId).toMatch(/^[0-9a-f]{24}$/);
+    expect(created.body.taskAmount).toBe('1000');
     expect(created.body.totalWithdrawnAmount).toBe('0');
-    expect(typeof created.body.taskExpiredAt).toBe('number');
-    expect(typeof created.body.taskCooldown).toBe('number');
+    expect(typeof created.body.approvalSignaturesTaskExpired).toBe('number');
     expect(created.body).not.toHaveProperty('_id');
 
-    expect(clients.signers.createSignatureTask.post).toHaveBeenCalledTimes(1);
-    const taskPayload = clients.signers.createSignatureTask.post.mock.calls[0][0];
+    expect(clients.outbox.create).toHaveBeenCalledTimes(1);
+    const queued = clients.outbox.create.mock.calls[0][0] as any;
+    const taskPayload = queued.payload;
+    expect(queued.exchange).toBe('validate.exchange');
+    expect(queued.routingKey).toBe('create');
+    expect(queued.messageId).toBe(taskPayload.taskId);
     expect(taskPayload.ownerId).toBe('referrer-1');
     expect(taskPayload.ownerType).toBe('user');
     expect(taskPayload.requiredSignatures).toBe(3);
-    expect(taskPayload.hash).toMatch(/^0x[0-9a-f]{64}$/);
+    expect(taskPayload.taskId).toBe(created.body.approvalSignaturesTaskId);
 
     const blocked = await post(app, '/createReferrerWithdrawTask', WITHDRAW_TASK_BODY);
-    expect(blocked.status).toBe(403);
-    expect(blocked.body.error.code).toBe('NOT_ALLOWED');
-    expect(blocked.body.error.message).toMatch(/^Cooldown period active/);
-    expect(clients.signers.createSignatureTask.post).toHaveBeenCalledTimes(1);
+    expect(blocked.status).toBe(409);
+    expect(blocked.body.error.code).toBe('APPROVAL_ALREADY_PENDING');
+    expect(clients.outbox.create).toHaveBeenCalledTimes(1);
   });
 
   test('createReferrerWithdrawTask: an unsupported chain maps to 403 NOT_ALLOWED', async () => {
@@ -231,7 +245,7 @@ describe('loyalty HTTP layer (component, fake repositories and clients)', () => 
     expect(response.body).toEqual({
       error: { code: 'NOT_ALLOWED', message: `Chain ID ${UNSUPPORTED_CHAIN_ID} is not supported` },
     });
-    expect(clients.signers.createSignatureTask.post).toHaveBeenCalledTimes(0);
+    expect(clients.outbox.create).toHaveBeenCalledTimes(0);
   });
 
   test('createReferrerWithdrawTask: a token without rewards maps to 403 NOT_ALLOWED', async () => {
@@ -241,7 +255,7 @@ describe('loyalty HTTP layer (component, fake repositories and clients)', () => 
     expect(response.body).toEqual({
       error: { code: 'NOT_ALLOWED', message: 'No referral rewards found for this token' },
     });
-    expect(clients.signers.createSignatureTask.post).toHaveBeenCalledTimes(0);
+    expect(clients.outbox.create).toHaveBeenCalledTimes(0);
   });
 
   test('createReferrerWithdrawTask: an amount above the available rewards reports the available amount', async () => {
@@ -332,9 +346,8 @@ describe('loyalty HTTP layer (component, fake repositories and clients)', () => 
       tokenAddress: TOKEN_ADDRESS,
       totalRewardAmount: '1000',
       totalWithdrawnAmount: '42',
-      taskId: 'task-9',
-      taskExpiredAt: 1700000600,
-      taskCooldown: 1702592000,
+      approvalSignaturesTaskId: 'task-9',
+      approvalSignaturesTaskExpired: 1700000600,
     });
     repositories.rewards.seed({
       referrerWallet: REFERRER_WALLET,
@@ -362,7 +375,7 @@ describe('loyalty HTTP layer (component, fake repositories and clients)', () => 
     expect(balancesList.status).toBe(200);
     expect(balancesList.body).toHaveLength(1);
     expect(balancesList.body[0].totalWithdrawnAmount).toBe('42');
-    expect(balancesList.body[0].taskId).toBe('task-9');
+    expect(balancesList.body[0].approvalSignaturesTaskId).toBe('task-9');
     expect(balancesList.body[0]).not.toHaveProperty('_id');
 
     const rewardsList = await post(app, '/getReferrerRewards', { filter: { referrerId: 'referrer-1' } });

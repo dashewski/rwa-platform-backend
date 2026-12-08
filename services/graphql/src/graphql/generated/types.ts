@@ -71,6 +71,7 @@ export type BlogParentTypes =
 
 export type Business = {
   __typename?: 'Business';
+  approvalSignaturesTaskAvailableAt: Scalars['Float']['output'];
   approvalSignaturesTaskExpired?: Maybe<Scalars['Float']['output']>;
   approvalSignaturesTaskId?: Maybe<Scalars['String']['output']>;
   businessType?: Maybe<Scalars['String']['output']>;
@@ -210,6 +211,7 @@ export type CreatePoolInput = {
   expectedRwaAmount?: InputMaybe<Scalars['String']['input']>;
   fixedSell?: InputMaybe<Scalars['Boolean']['input']>;
   floatingOutTranchesTimestamps?: InputMaybe<Scalars['Boolean']['input']>;
+  holdToken?: InputMaybe<Scalars['String']['input']>;
   incomingTranches?: InputMaybe<Array<IncomingTrancheInput>>;
   name: Scalars['String']['input'];
   outgoingTranches?: InputMaybe<Array<OutgoingTrancheInput>>;
@@ -319,6 +321,7 @@ export type EditPoolDataInput = {
   expectedRwaAmount?: InputMaybe<Scalars['String']['input']>;
   fixedSell?: InputMaybe<Scalars['Boolean']['input']>;
   floatingOutTranchesTimestamps?: InputMaybe<Scalars['Boolean']['input']>;
+  holdToken?: InputMaybe<Scalars['String']['input']>;
   incomingTranches?: InputMaybe<Array<IncomingTrancheInput>>;
   name?: InputMaybe<Scalars['String']['input']>;
   outgoingTranches?: InputMaybe<Array<OutgoingTrancheInput>>;
@@ -652,10 +655,6 @@ export type GetReferrerWithdrawalsFilterInput = {
   sort?: InputMaybe<Scalars['JSON']['input']>;
 };
 
-export type GetSignatureTaskInput = {
-  taskId: Scalars['String']['input'];
-};
-
 export type GetStakingHistoryFilterInput = {
   filter?: InputMaybe<Scalars['JSON']['input']>;
   limit?: InputMaybe<Scalars['Int']['input']>;
@@ -709,6 +708,10 @@ export type GetUserFeesFilterInput = {
   chainId: Scalars['String']['input'];
   feesTokenAddress: Scalars['String']['input'];
   userWallet: Scalars['String']['input'];
+};
+
+export type GetValidationTaskInput = {
+  taskId: Scalars['String']['input'];
 };
 
 export type GetVolumeDataInput = {
@@ -824,8 +827,6 @@ export type Mutation = {
   editPool: Pool;
   grantPermission: Permission;
   registerReferral: Referral;
-  rejectBusinessApprovalSignatures: Scalars['Boolean']['output'];
-  rejectPoolApprovalSignatures: Scalars['Boolean']['output'];
   removeMember: Scalars['ID']['output'];
   requestBusinessApprovalSignatures: ApprovalSignaturesResponse;
   requestBusinessEvaluation: Scalars['ID']['output'];
@@ -1030,16 +1031,6 @@ export type MutationRegisterReferralArgs = {
 };
 
 
-export type MutationRejectBusinessApprovalSignaturesArgs = {
-  id: Scalars['ID']['input'];
-};
-
-
-export type MutationRejectPoolApprovalSignaturesArgs = {
-  id: Scalars['ID']['input'];
-};
-
-
 export type MutationRemoveMemberArgs = {
   input: RemoveMemberInput;
 };
@@ -1237,6 +1228,7 @@ export type PlatformTokenTransfer = {
 export type Pool = {
   __typename?: 'Pool';
   allowEntryBurn: Scalars['Boolean']['output'];
+  approvalSignaturesTaskAvailableAt: Scalars['Float']['output'];
   approvalSignaturesTaskExpired?: Maybe<Scalars['Float']['output']>;
   approvalSignaturesTaskId?: Maybe<Scalars['String']['output']>;
   awaitCompletionExpired: Scalars['Boolean']['output'];
@@ -1450,7 +1442,6 @@ export type Query = {
   getReferrerBalances: Array<ReferrerBalance>;
   getReferrerRewards: Array<ReferrerReward>;
   getReferrerWithdrawals: Array<ReferrerWithdrawal>;
-  getSignatureTask: SignatureTask;
   getStakingHistory: Array<StakingHistory>;
   getTimelockTasks: Array<TimelockTask>;
   getTopic: Topic;
@@ -1462,6 +1453,7 @@ export type Query = {
   getUnlockTime: UnlockTimeResponse;
   getUserAssistants: Array<Assistant>;
   getUserFees: UserFees;
+  getValidationTask: ValidationTask;
   getVolumeData: Array<VolumeData>;
 };
 
@@ -1693,11 +1685,6 @@ export type QueryGetReferrerWithdrawalsArgs = {
 };
 
 
-export type QueryGetSignatureTaskArgs = {
-  input: GetSignatureTaskInput;
-};
-
-
 export type QueryGetStakingHistoryArgs = {
   input?: InputMaybe<GetStakingHistoryFilterInput>;
 };
@@ -1745,6 +1732,11 @@ export type QueryGetUserAssistantsArgs = {
 
 export type QueryGetUserFeesArgs = {
   input: GetUserFeesFilterInput;
+};
+
+
+export type QueryGetValidationTaskArgs = {
+  input: GetValidationTaskInput;
 };
 
 
@@ -1802,14 +1794,14 @@ export type Referral = {
 
 export type ReferrerBalance = {
   __typename?: 'ReferrerBalance';
+  approvalSignaturesTaskAvailableAt: Scalars['Float']['output'];
+  approvalSignaturesTaskExpired?: Maybe<Scalars['Float']['output']>;
+  approvalSignaturesTaskId?: Maybe<Scalars['String']['output']>;
   chainId: Scalars['String']['output'];
   createdAt: Scalars['Float']['output'];
   id: Scalars['ID']['output'];
   referrerId: Scalars['String']['output'];
   referrerWallet: Scalars['String']['output'];
-  taskCooldown?: Maybe<Scalars['Float']['output']>;
-  taskExpiredAt?: Maybe<Scalars['Float']['output']>;
-  taskId?: Maybe<Scalars['String']['output']>;
   tokenAddress: Scalars['String']['output'];
   totalRewardAmount: Scalars['String']['output'];
   totalWithdrawnAmount: Scalars['String']['output'];
@@ -1895,20 +1887,9 @@ export type SetReactionInput = {
 
 export type Signature = {
   __typename?: 'Signature';
-  signature: Scalars['String']['output'];
-  signer: Scalars['String']['output'];
-};
-
-export type SignatureTask = {
-  __typename?: 'SignatureTask';
-  completed: Scalars['Boolean']['output'];
-  expired: Scalars['Float']['output'];
   hash: Scalars['String']['output'];
-  id: Scalars['ID']['output'];
-  ownerId: Scalars['String']['output'];
-  ownerType: Scalars['String']['output'];
-  requiredSignatures: Scalars['Int']['output'];
-  signatures?: Maybe<Array<Signature>>;
+  signature: Scalars['String']['output'];
+  validator: Scalars['String']['output'];
 };
 
 export type SocialLink = {
@@ -1988,7 +1969,7 @@ export type TimelockTask = {
 
 export type TokenBalance = {
   __typename?: 'TokenBalance';
-  balance: Scalars['Int']['output'];
+  balance: Scalars['String']['output'];
   chainId: Scalars['String']['output'];
   createdAt: Scalars['Int']['output'];
   id: Scalars['String']['output'];
@@ -2015,7 +1996,7 @@ export type Topic = {
 
 export type Transaction = {
   __typename?: 'Transaction';
-  amount: Scalars['Int']['output'];
+  amount: Scalars['String']['output'];
   blockNumber: Scalars['Int']['output'];
   chainId: Scalars['String']['output'];
   createdAt: Scalars['Int']['output'];
@@ -2252,6 +2233,19 @@ export type UserWithPermissions = {
   userId: Scalars['String']['output'];
 };
 
+export type ValidationTask = {
+  __typename?: 'ValidationTask';
+  completed: Scalars['Boolean']['output'];
+  expired: Scalars['Float']['output'];
+  id: Scalars['ID']['output'];
+  method: Scalars['String']['output'];
+  ownerId: Scalars['String']['output'];
+  ownerType: Scalars['String']['output'];
+  requiredSignatures: Scalars['Int']['output'];
+  signatures?: Maybe<Array<Signature>>;
+  target: Scalars['String']['output'];
+};
+
 export type VolumeData = {
   __typename?: 'VolumeData';
   burnVolume: Scalars['String']['output'];
@@ -2405,7 +2399,6 @@ export type ResolversTypes = ResolversObject<{
   GetReferrerBalancesFilterInput: GetReferrerBalancesFilterInput;
   GetReferrerRewardsFilterInput: GetReferrerRewardsFilterInput;
   GetReferrerWithdrawalsFilterInput: GetReferrerWithdrawalsFilterInput;
-  GetSignatureTaskInput: GetSignatureTaskInput;
   GetStakingHistoryFilterInput: GetStakingHistoryFilterInput;
   GetTimelockTasksFilterInput: GetTimelockTasksFilterInput;
   GetTopicsFilterInput: GetTopicsFilterInput;
@@ -2414,6 +2407,7 @@ export type ResolversTypes = ResolversObject<{
   GetTreasuryRewardsRoundsFilterInput: GetTreasuryRewardsRoundsFilterInput;
   GetTreasuryWithdrawalsFilterInput: GetTreasuryWithdrawalsFilterInput;
   GetUserFeesFilterInput: GetUserFeesFilterInput;
+  GetValidationTaskInput: GetValidationTaskInput;
   GetVolumeDataInput: GetVolumeDataInput;
   GrantPermissionInput: GrantPermissionInput;
   ID: ResolverTypeWrapper<Scalars['ID']['output']>;
@@ -2459,7 +2453,6 @@ export type ResolversTypes = ResolversObject<{
   RevokePermissionInput: RevokePermissionInput;
   SetReactionInput: SetReactionInput;
   Signature: ResolverTypeWrapper<Signature>;
-  SignatureTask: ResolverTypeWrapper<SignatureTask>;
   SocialLink: ResolverTypeWrapper<SocialLink>;
   SocialLinkInput: SocialLinkInput;
   SortDirection: SortDirection;
@@ -2505,6 +2498,7 @@ export type ResolversTypes = ResolversObject<{
   UserFees: ResolverTypeWrapper<UserFees>;
   UserPermission: ResolverTypeWrapper<UserPermission>;
   UserWithPermissions: ResolverTypeWrapper<UserWithPermissions>;
+  ValidationTask: ResolverTypeWrapper<ValidationTask>;
   VolumeData: ResolverTypeWrapper<VolumeData>;
 }>;
 
@@ -2580,7 +2574,6 @@ export type ResolversParentTypes = ResolversObject<{
   GetReferrerBalancesFilterInput: GetReferrerBalancesFilterInput;
   GetReferrerRewardsFilterInput: GetReferrerRewardsFilterInput;
   GetReferrerWithdrawalsFilterInput: GetReferrerWithdrawalsFilterInput;
-  GetSignatureTaskInput: GetSignatureTaskInput;
   GetStakingHistoryFilterInput: GetStakingHistoryFilterInput;
   GetTimelockTasksFilterInput: GetTimelockTasksFilterInput;
   GetTopicsFilterInput: GetTopicsFilterInput;
@@ -2589,6 +2582,7 @@ export type ResolversParentTypes = ResolversObject<{
   GetTreasuryRewardsRoundsFilterInput: GetTreasuryRewardsRoundsFilterInput;
   GetTreasuryWithdrawalsFilterInput: GetTreasuryWithdrawalsFilterInput;
   GetUserFeesFilterInput: GetUserFeesFilterInput;
+  GetValidationTaskInput: GetValidationTaskInput;
   GetVolumeDataInput: GetVolumeDataInput;
   GrantPermissionInput: GrantPermissionInput;
   ID: Scalars['ID']['output'];
@@ -2630,7 +2624,6 @@ export type ResolversParentTypes = ResolversObject<{
   RevokePermissionInput: RevokePermissionInput;
   SetReactionInput: SetReactionInput;
   Signature: Signature;
-  SignatureTask: SignatureTask;
   SocialLink: SocialLink;
   SocialLinkInput: SocialLinkInput;
   SortFieldInput: SortFieldInput;
@@ -2675,6 +2668,7 @@ export type ResolversParentTypes = ResolversObject<{
   UserFees: UserFees;
   UserPermission: UserPermission;
   UserWithPermissions: UserWithPermissions;
+  ValidationTask: ValidationTask;
   VolumeData: VolumeData;
 }>;
 
@@ -2714,6 +2708,7 @@ export type BlogResolvers<ContextType = GraphQLContext, ParentType extends Resol
 }>;
 
 export type BusinessResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['Business'] = ResolversParentTypes['Business']> = ResolversObject<{
+  approvalSignaturesTaskAvailableAt?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
   approvalSignaturesTaskExpired?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   approvalSignaturesTaskId?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   businessType?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
@@ -2997,8 +2992,6 @@ export type MutationResolvers<ContextType = GraphQLContext, ParentType extends R
   editPool?: Resolver<ResolversTypes['Pool'], ParentType, ContextType, RequireFields<MutationEditPoolArgs, 'input'>>;
   grantPermission?: Resolver<ResolversTypes['Permission'], ParentType, ContextType, RequireFields<MutationGrantPermissionArgs, 'input'>>;
   registerReferral?: Resolver<ResolversTypes['Referral'], ParentType, ContextType, RequireFields<MutationRegisterReferralArgs, 'input'>>;
-  rejectBusinessApprovalSignatures?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationRejectBusinessApprovalSignaturesArgs, 'id'>>;
-  rejectPoolApprovalSignatures?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationRejectPoolApprovalSignaturesArgs, 'id'>>;
   removeMember?: Resolver<ResolversTypes['ID'], ParentType, ContextType, RequireFields<MutationRemoveMemberArgs, 'input'>>;
   requestBusinessApprovalSignatures?: Resolver<ResolversTypes['ApprovalSignaturesResponse'], ParentType, ContextType, RequireFields<MutationRequestBusinessApprovalSignaturesArgs, 'input'>>;
   requestBusinessEvaluation?: Resolver<ResolversTypes['ID'], ParentType, ContextType, RequireFields<MutationRequestBusinessEvaluationArgs, 'id'>>;
@@ -3069,6 +3062,7 @@ export type PlatformTokenTransferResolvers<ContextType = GraphQLContext, ParentT
 
 export type PoolResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['Pool'] = ResolversParentTypes['Pool']> = ResolversObject<{
   allowEntryBurn?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
+  approvalSignaturesTaskAvailableAt?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
   approvalSignaturesTaskExpired?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   approvalSignaturesTaskId?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   awaitCompletionExpired?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
@@ -3282,7 +3276,6 @@ export type QueryResolvers<ContextType = GraphQLContext, ParentType extends Reso
   getReferrerBalances?: Resolver<Array<ResolversTypes['ReferrerBalance']>, ParentType, ContextType, Partial<QueryGetReferrerBalancesArgs>>;
   getReferrerRewards?: Resolver<Array<ResolversTypes['ReferrerReward']>, ParentType, ContextType, Partial<QueryGetReferrerRewardsArgs>>;
   getReferrerWithdrawals?: Resolver<Array<ResolversTypes['ReferrerWithdrawal']>, ParentType, ContextType, Partial<QueryGetReferrerWithdrawalsArgs>>;
-  getSignatureTask?: Resolver<ResolversTypes['SignatureTask'], ParentType, ContextType, RequireFields<QueryGetSignatureTaskArgs, 'input'>>;
   getStakingHistory?: Resolver<Array<ResolversTypes['StakingHistory']>, ParentType, ContextType, Partial<QueryGetStakingHistoryArgs>>;
   getTimelockTasks?: Resolver<Array<ResolversTypes['TimelockTask']>, ParentType, ContextType, Partial<QueryGetTimelockTasksArgs>>;
   getTopic?: Resolver<ResolversTypes['Topic'], ParentType, ContextType, RequireFields<QueryGetTopicArgs, 'id'>>;
@@ -3294,6 +3287,7 @@ export type QueryResolvers<ContextType = GraphQLContext, ParentType extends Reso
   getUnlockTime?: Resolver<ResolversTypes['UnlockTimeResponse'], ParentType, ContextType>;
   getUserAssistants?: Resolver<Array<ResolversTypes['Assistant']>, ParentType, ContextType, Partial<QueryGetUserAssistantsArgs>>;
   getUserFees?: Resolver<ResolversTypes['UserFees'], ParentType, ContextType, RequireFields<QueryGetUserFeesArgs, 'input'>>;
+  getValidationTask?: Resolver<ResolversTypes['ValidationTask'], ParentType, ContextType, RequireFields<QueryGetValidationTaskArgs, 'input'>>;
   getVolumeData?: Resolver<Array<ResolversTypes['VolumeData']>, ParentType, ContextType, RequireFields<QueryGetVolumeDataArgs, 'input'>>;
 }>;
 
@@ -3337,14 +3331,14 @@ export type ReferralResolvers<ContextType = GraphQLContext, ParentType extends R
 }>;
 
 export type ReferrerBalanceResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['ReferrerBalance'] = ResolversParentTypes['ReferrerBalance']> = ResolversObject<{
+  approvalSignaturesTaskAvailableAt?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  approvalSignaturesTaskExpired?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  approvalSignaturesTaskId?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   chainId?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   createdAt?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
   id?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;
   referrerId?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   referrerWallet?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
-  taskCooldown?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
-  taskExpiredAt?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
-  taskId?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   tokenAddress?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   totalRewardAmount?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   totalWithdrawnAmount?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
@@ -3384,20 +3378,9 @@ export type ReferrerWithdrawalResolvers<ContextType = GraphQLContext, ParentType
 }>;
 
 export type SignatureResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['Signature'] = ResolversParentTypes['Signature']> = ResolversObject<{
-  signature?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
-  signer?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
-  __isTypeOf?: IsTypeOfResolverFn<ParentType, ContextType>;
-}>;
-
-export type SignatureTaskResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['SignatureTask'] = ResolversParentTypes['SignatureTask']> = ResolversObject<{
-  completed?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
-  expired?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
   hash?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
-  id?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;
-  ownerId?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
-  ownerType?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
-  requiredSignatures?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
-  signatures?: Resolver<Maybe<Array<ResolversTypes['Signature']>>, ParentType, ContextType>;
+  signature?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  validator?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   __isTypeOf?: IsTypeOfResolverFn<ParentType, ContextType>;
 }>;
 
@@ -3452,7 +3435,7 @@ export type TimelockTaskResolvers<ContextType = GraphQLContext, ParentType exten
 }>;
 
 export type TokenBalanceResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['TokenBalance'] = ResolversParentTypes['TokenBalance']> = ResolversObject<{
-  balance?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  balance?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   chainId?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   createdAt?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   id?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
@@ -3479,7 +3462,7 @@ export type TopicResolvers<ContextType = GraphQLContext, ParentType extends Reso
 }>;
 
 export type TransactionResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['Transaction'] = ResolversParentTypes['Transaction']> = ResolversObject<{
-  amount?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  amount?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   blockNumber?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   chainId?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   createdAt?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
@@ -3589,6 +3572,19 @@ export type UserWithPermissionsResolvers<ContextType = GraphQLContext, ParentTyp
   __isTypeOf?: IsTypeOfResolverFn<ParentType, ContextType>;
 }>;
 
+export type ValidationTaskResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['ValidationTask'] = ResolversParentTypes['ValidationTask']> = ResolversObject<{
+  completed?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
+  expired?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  id?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;
+  method?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  ownerId?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  ownerType?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  requiredSignatures?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  signatures?: Resolver<Maybe<Array<ResolversTypes['Signature']>>, ParentType, ContextType>;
+  target?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  __isTypeOf?: IsTypeOfResolverFn<ParentType, ContextType>;
+}>;
+
 export type VolumeDataResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['VolumeData'] = ResolversParentTypes['VolumeData']> = ResolversObject<{
   burnVolume?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   mintVolume?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
@@ -3642,7 +3638,6 @@ export type Resolvers<ContextType = GraphQLContext> = ResolversObject<{
   ReferrerReward?: ReferrerRewardResolvers<ContextType>;
   ReferrerWithdrawal?: ReferrerWithdrawalResolvers<ContextType>;
   Signature?: SignatureResolvers<ContextType>;
-  SignatureTask?: SignatureTaskResolvers<ContextType>;
   SocialLink?: SocialLinkResolvers<ContextType>;
   StakingHistory?: StakingHistoryResolvers<ContextType>;
   Subscription?: SubscriptionResolvers<ContextType>;
@@ -3658,6 +3653,7 @@ export type Resolvers<ContextType = GraphQLContext> = ResolversObject<{
   UserFees?: UserFeesResolvers<ContextType>;
   UserPermission?: UserPermissionResolvers<ContextType>;
   UserWithPermissions?: UserWithPermissionsResolvers<ContextType>;
+  ValidationTask?: ValidationTaskResolvers<ContextType>;
   VolumeData?: VolumeDataResolvers<ContextType>;
 }>;
 

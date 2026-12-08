@@ -12,7 +12,6 @@ import { withTraceSync, withTraceAsync } from '@shared/monitoring/src/tracing';
 export async function createApp(
   mongoUri: string,
   rabbitMqUri: string,
-  signersManagerUrl: string,
   referralRewardBasisPoints: number,
   feeTokenDecimals: Record<string, Record<string, number>>,
   supportedNetworks: any[],
@@ -25,7 +24,7 @@ export async function createApp(
 
   const clientsPlugin = await withTraceAsync(
     'loyalty.init.clients_plugin',
-    async () => await createClientsPlugin(signersManagerUrl, rabbitMqUri, chainIds),
+    async () => await createClientsPlugin(rabbitMqUri, chainIds),
   );
 
   const servicesPlugin = withTraceSync('loyalty.init.services_plugin', () =>

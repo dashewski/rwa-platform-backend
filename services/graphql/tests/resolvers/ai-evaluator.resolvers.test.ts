@@ -193,4 +193,54 @@ describe('risk score mutations (unit, fake clients)', () => {
     expect(error.statusCode).toBe(401);
     expect(error.code).toBe('UNAUTHORIZED');
   });
+
+  test('a 429 from the evaluator keeps its own code instead of collapsing into EVALUATION_UNAVAILABLE', async () => {
+    const fake = createFakeContext({ user: fakeUser });
+    fake.clients.rwaClient.getPool.post.mockImplementation(async () => edenOk(POOL));
+    fake.clients.aiEvaluatorClient.evaluate.post.mockImplementation(async () =>
+      edenError(429, 'EVALUATION_COOLDOWN', 'Evaluation cooldown is active for pool pool-1'),
+    );
+
+    const error: any = await Promise.resolve(
+      requestPoolEvaluation!(null as never, { id: 'pool-1' }, asContext(fake), INFO),
+    ).catch((thrown) => thrown);
+
+    expect(error.statusCode).toBe(429);
+    expect(error.code).toBe('EVALUATION_COOLDOWN');
+    expect(error.message).toBe('Evaluation cooldown is active for pool pool-1');
+  });
+
+  test('a 409 from the evaluator keeps its own code instead of collapsing into EVALUATION_UNAVAILABLE', async () => {
+    const fake = createFakeContext({ user: fakeUser });
+    fake.clients.rwaClient.getBusiness.post.mockImplementation(async () => edenOk(BUSINESS));
+    fake.clients.aiEvaluatorClient.evaluate.post.mockImplementation(async () =>
+      edenError(409, 'EVALUATION_ALREADY_FINALIZED', 'Evaluation is already finalized'),
+    );
+
+    const error: any = await Promise.resolve(
+      requestBusinessEvaluation!(null as never, { id: 'business-1' }, asContext(fake), INFO),
+    ).catch((thrown) => thrown);
+
+    expect(error.statusCode).toBe(409);
+    expect(error.code).toBe('EVALUATION_ALREADY_FINALIZED');
+    expect(error.message).toBe('Evaluation is already finalized');
+  });
+
+  test('an error envelope with no parsed body falls back to EVALUATION_UNAVAILABLE', async () => {
+    const fake = createFakeContext({ user: fakeUser });
+    fake.clients.rwaClient.getPool.post.mockImplementation(async () => edenOk(POOL));
+    fake.clients.aiEvaluatorClient.evaluate.post.mockImplementation(async () => ({
+      data: null,
+      error: { status: 429, value: undefined },
+      status: 429,
+    }) as never);
+
+    const error: any = await Promise.resolve(
+      requestPoolEvaluation!(null as never, { id: 'pool-1' }, asContext(fake), INFO),
+    ).catch((thrown) => thrown);
+
+    expect(error.statusCode).toBe(429);
+    expect(error.code).toBe('EVALUATION_UNAVAILABLE');
+    expect(error.message).toBe('Evaluation is not available');
+  });
 });

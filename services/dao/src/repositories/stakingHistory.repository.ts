@@ -7,12 +7,6 @@ import { TraceDecorator } from '@shared/monitoring/src/traceDecorator';
 export class StakingHistoryRepository {
   constructor(private readonly model = StakingHistoryEntity) {}
 
-  /**
-   * Записывает одну операцию стейкинга из DaoStaking_TokensStaked (type = 'stake') или TokensUnstaked (type = 'unstake').
-   * amount и newVotingPower приходят строками и здесь переводятся в Decimal128.
-   * amount - дельта именно этой операции, newVotingPower - абсолютный стейк после неё.
-   * Ключ идемпотентности - уникальный индекс по transactionHash + logIndex.
-   */
   @TraceDecorator()
   async create(
     data: Pick<
@@ -31,9 +25,6 @@ export class StakingHistoryRepository {
     return doc.toObject();
   }
 
-  /**
-   * История операций одного стейкера, новые сверху.
-   */
   @TraceDecorator()
   async findByStaker(staker: string, chainId: string, limit: number = 100, offset: number = 0) {
     return await this.model
@@ -44,9 +35,6 @@ export class StakingHistoryRepository {
       .lean();
   }
 
-  /**
-   * Постраничная выборка истории по произвольному фильтру.
-   */
   @TraceDecorator()
   async findAll(
     filter: FilterQuery<typeof this.model> = {},

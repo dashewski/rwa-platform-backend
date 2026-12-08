@@ -10,7 +10,7 @@ export const tokenBalanceSchema = t.Object({
   tokenId: t.String(),
   poolAddress: t.String(),
   chainId: t.String(),
-  balance: t.Number(),
+  balance: t.String(),
   lastUpdateBlock: t.Number(),
   createdAt: t.Number(),
   updatedAt: t.Number(),
@@ -27,7 +27,7 @@ export const transactionSchema = t.Object({
   transactionHash: t.String(),
   logIndex: t.Number(),
   blockNumber: t.Number(),
-  amount: t.Number(),
+  amount: t.String(),
   createdAt: t.Number(),
   updatedAt: t.Number(),
 });

@@ -18,7 +18,6 @@ import type { ClientsPlugin } from '../src/plugins/clients.plugin';
 import { createFakeBusinessRepository, type FakeBusinessRepository } from './fakes/business.repository.fake';
 import { createFakePoolRepository, type FakePoolRepository } from './fakes/pool.repository.fake';
 import { createFakeOpenRouterClient } from './fakes/open-router.client.fake';
-import { createFakeSignersManagerClient, DEFAULT_SIGNATURE_TASK_ID } from './fakes/signers-manager.client.fake';
 import { createFakeRabbitMQClient } from './fakes/rabbitmq.client.fake';
 import {
   createFakeInboxConsumerMessageRepository,
@@ -27,15 +26,16 @@ import {
 } from './fakes/inbox-outbox.repositories.fake';
 import { createFakePoolEventsClient } from './fakes/pool-events.client.fake';
 import { createFakeRedisEventsClient } from './fakes/redis-events.client.fake';
+import { LOCAL_DEPLOYMENT_ADDRESSES } from '../../../tests/utils/localAddresses';
 
 const OWNER_ID = 'owner-1';
 const OWNER_TYPE = 'business';
 const CHAIN_ID = '97';
-const FACTORY_ADDRESS = '0xF46A71cac8B1A8F734559Cc4367CD1546A1A29bF';
+const FACTORY_ADDRESS = LOCAL_DEPLOYMENT_ADDRESSES.Factory;
 const OWNER_WALLET = '0x70997970c51812dc3a010c7d01b50e0d17dc79c8';
 const DEPLOYER_WALLET = '0x3c44cdddb6a900fa2b585dd299e03d12fa4293bc';
 const CREATE_RWA_FEE = '1000000000000000';
-const DEPLOY_FEE_TOKEN = '0x1c0e214bB702572E5582085d6E25c39A2B13510d';
+const DEPLOY_FEE_TOKEN = LOCAL_DEPLOYMENT_ADDRESSES.HoldToken;
 const OPEN_ROUTER_MODEL = 'test/model';
 const PLACEHOLDER_IMAGE_URL = 'https://test.domain/placeholder.png';
 const FILES_BASE_URL = 'https://test.domain/files';
@@ -63,7 +63,6 @@ function createFakeClients() {
   const redisEventsClient = createFakeRedisEventsClient();
 
   return {
-    signersManagerClient: createFakeSignersManagerClient(),
     redisEventsClient,
     poolEventsClient: createFakePoolEventsClient(redisEventsClient),
     openRouterClient: createFakeOpenRouterClient(),
@@ -86,7 +85,6 @@ function buildApp(
     .decorate('outboxPublisherMessageRepository', outbox);
 
   const clientsPlugin = new Elysia({ name: 'Clients' })
-    .decorate('signersManagerClient', clients.signersManagerClient)
     .decorate('redisEventsClient', clients.redisEventsClient)
     .decorate('poolEventsClient', clients.poolEventsClient)
     .decorate('openRouterClient', clients.openRouterClient)
@@ -206,13 +204,32 @@ describe('rwa HTTP layer (component, fake repositories and clients)', () => {
 
     const first = await post(app, '/requestBusinessApprovalSignatures', payload);
     expect(first.status).toBe(200);
-    expect(first.body).toEqual({ taskId: DEFAULT_SIGNATURE_TASK_ID, fee: CREATE_RWA_FEE });
+    expect(first.body.fee).toBe(CREATE_RWA_FEE);
+    expect(first.body.taskId).toMatch(/^[0-9a-f]{24}$/);
 
     const second = await post(app, '/requestBusinessApprovalSignatures', payload);
-    expect(second.status).toBe(403);
+    expect(second.status).toBe(409);
     expect(second.body).toEqual({
-      error: { code: 'NOT_ALLOWED', message: 'Business already has an active approval signatures task' },
+      error: { code: 'APPROVAL_ALREADY_PENDING', message: `Business ${created.body.id} already has an active approval signatures task` },
     });
+  });
+
+  test('requestBusinessApprovalSignatures: a malformed wallet or fee is rejected by the request schema', async () => {
+    const created = await post(app, '/createBusiness', BUSINESS);
+
+    // The schema rejects before the service runs; the repo-wide error plugin maps a
+    // bare ValidationError to 500 (not an AppError), so only "not 2xx + nothing queued"
+    // is asserted here.
+    for (const payload of [
+      { id: created.body.id, ownerWallet: 'not-an-address', deployerWallet: DEPLOYER_WALLET, createRWAFee: CREATE_RWA_FEE, deployFeeToken: DEPLOY_FEE_TOKEN },
+      { id: created.body.id, ownerWallet: OWNER_WALLET, deployerWallet: DEPLOYER_WALLET, createRWAFee: 'abc', deployFeeToken: DEPLOY_FEE_TOKEN },
+      { id: created.body.id, ownerWallet: OWNER_WALLET, deployerWallet: DEPLOYER_WALLET, createRWAFee: CREATE_RWA_FEE, deployFeeToken: '0xnothex' },
+    ]) {
+      const response = await post(app, '/requestBusinessApprovalSignatures', payload);
+      expect(response.status).not.toBe(200);
+    }
+
+    expect(outbox.create).toHaveBeenCalledTimes(0);
   });
 
   test('getBusiness: an unknown id maps to 404 NOT_FOUND', async () => {

@@ -17,6 +17,7 @@ describe('loyalty RabbitMQ topology', () => {
   test('consumes a single queue of the blockchain events exchange', () => {
     expect(Object.keys(topology.queues)).toEqual(['blockchain.97.events.loyalty']);
     expect(topology.exchanges).toEqual({
+      'validate.exchange': { type: 'direct', options: { durable: true }, allowUnrouted: false },
       'blockchain.97.events': {
         type: 'direct',
         options: { durable: true },

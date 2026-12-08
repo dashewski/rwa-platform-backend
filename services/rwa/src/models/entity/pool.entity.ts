@@ -261,6 +261,11 @@ const poolSchemaDefinition = {
   },
   approvalSignaturesTaskExpired: {
     type: Number,
+    default: 0,
+  },
+  approvalSignaturesTaskAvailableAt: {
+    type: Number,
+    default: 0,
   },
   createPoolFeeRatio: {
     type: String,

@@ -9,6 +9,10 @@ export class RabbitMQClient extends BaseRabbitMQClient {
     return 'validate.exchange';
   }
 
+  getValidationRequestsQueue() {
+    return 'validate.requests';
+  }
+
   getValidationResponsesQueue() {
     return 'validate.responses';
   }
@@ -23,6 +27,14 @@ export class RabbitMQClient extends BaseRabbitMQClient {
         },
       },
       queues: {
+        [this.getValidationRequestsQueue()]: {
+          options: { durable: true },
+          deferAfterAttempts: 3,
+          parkAfterCycles: 3,
+          bindings: {
+            [this.getValidationExchange()]: ['create'],
+          },
+        },
         [this.getValidationResponsesQueue()]: {
           options: { durable: true },
           deferAfterAttempts: 3,

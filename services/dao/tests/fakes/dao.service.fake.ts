@@ -1,8 +1,5 @@
 /**
  * In-memory fake of DaoService for blockchain-events tests.
- *
- * Консьюмер только передаёт события в сервис, поэтому его тесты подменяют
- * DaoService этим фейком: каждый process* метод обёрнут в mock().
  */
 import { mock } from 'bun:test';
 

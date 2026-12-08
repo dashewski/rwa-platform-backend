@@ -8,7 +8,9 @@ import { mock } from 'bun:test';
 
 export function createFakeOutboxPublisher() {
   return {
-    rabbitClient: { getEvaluationExchange: () => 'evaluation' },
+    rabbitClient: {
+      getValidationExchange: () => 'validate.exchange',
+    },
 
     publish: mock(
       async (_exchange: string, _routingKey: string, _payload: unknown, _messageId: string): Promise<void> => {},

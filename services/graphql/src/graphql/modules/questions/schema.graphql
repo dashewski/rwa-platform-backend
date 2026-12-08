@@ -104,11 +104,6 @@ input GetQuestionsFilterInput {
   offset: Int
 }
 
-enum ParentTypes {
-  business
-  pool
-}
-
 extend type Query {
   # Get single topic by id
   getTopic(id: ID!): Topic!

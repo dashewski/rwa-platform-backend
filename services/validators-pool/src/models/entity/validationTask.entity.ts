@@ -45,7 +45,6 @@ const validationTaskSchema = new Schema(validationTaskSchemaDefinition, {
   timestamps: { currentTime: () => Math.floor(Date.now() / 1000) },
 });
 
-validationTaskSchema.index({ method: 1, target: 1, expired: 1 }, { unique: true });
 validationTaskSchema.index({ ownerId: 1 });
 validationTaskSchema.index({ createdAt: -1 });
 

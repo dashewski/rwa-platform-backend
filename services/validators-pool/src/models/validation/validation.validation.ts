@@ -20,17 +20,6 @@ const validationTaskSchema = t.Object({
   ),
 });
 
-export const createValidationTaskRequest = t.Pick(validationTaskSchema, [
-  'method',
-  'target',
-  'ownerId',
-  'ownerType',
-  'requiredSignatures',
-  'expired',
-]);
-
-export const createValidationTaskResponse = validationTaskSchema;
-
 export const getValidationTaskRequest = t.Object({
   taskId: t.String(),
 });

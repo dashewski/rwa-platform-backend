@@ -41,13 +41,13 @@ export const requestPoolEvaluation: MutationResolvers['requestPoolEvaluation'] =
   });
 
   if (!response.data || response.error) {
-    const error = response.error as { error?: { code?: string; message?: string } };
+    const error = response.error as { value?: { error?: { code?: string; message?: string } } };
 
     if (response.status === 429 || response.status === 409) {
       throw new AppError({
-        message: error.error?.message ?? 'Evaluation is not available',
+        message: error.value?.error?.message ?? 'Evaluation is not available',
         statusCode: response.status,
-        code: error.error?.code ?? 'EVALUATION_UNAVAILABLE',
+        code: error.value?.error?.code ?? 'EVALUATION_UNAVAILABLE',
       });
     }
 

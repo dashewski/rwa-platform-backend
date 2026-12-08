@@ -603,7 +603,6 @@ describe('DaoService (unit, fake repositories)', () => {
     test('execution is matched by target + data + eta, not by the event hash', async () => {
       await service.processTransactionQueued(queuedEvent, commitInbox);
 
-      // Другая транзакция, но те же target/data/eta — задача та же.
       await service.processTransactionExecuted(
         { ...executedEvent, transactionHash: '0xOTHER' },
         commitInbox,
@@ -915,7 +914,7 @@ describe('DaoService (unit, fake repositories)', () => {
 
       for (const [method, event] of events) {
         commitInbox.mockClear();
-        // @ts-expect-error — оба хендлера принимают одинаковую форму (event, commitInbox)
+        // @ts-expect-error
         await service[method](event, commitInbox);
         expect(commitInbox).toHaveBeenCalledTimes(1);
       }

@@ -10,6 +10,15 @@ export class InboxConsumerDaemon extends BaseInboxConsumerDaemon {
     private readonly validationTasksService: ValidationTasksService,
   ) {
     super(rabbitClient, consumerService, {
+      [rabbitClient.getValidationRequestsQueue()]: {
+        prefetch: 5,
+        isSync: false,
+        handlers: {
+          create: async (request, commitInbox) => {
+            await this.validationTasksService.createTask(request, commitInbox);
+          },
+        },
+      },
       [rabbitClient.getValidationResponsesQueue()]: {
         prefetch: 5,
         isSync: false,

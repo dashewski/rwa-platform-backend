@@ -58,9 +58,9 @@ const REFERRER_BALANCE_ROW = {
   tokenAddress: '0x2222222222222222222222222222222222222222',
   totalRewardAmount: '0',
   totalWithdrawnAmount: '0',
-  taskId: undefined,
-  taskExpiredAt: undefined,
-  taskCooldown: undefined,
+  approvalSignaturesTaskId: undefined,
+  approvalSignaturesTaskExpired: undefined,
+  approvalSignaturesTaskAvailableAt: 0,
   createdAt: 0,
   updatedAt: 0,
 };

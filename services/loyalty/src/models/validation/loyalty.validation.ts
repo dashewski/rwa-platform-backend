@@ -37,10 +37,10 @@ export const referrerBalanceSchema = t.Object({
   tokenAddress: t.String(),
   totalRewardAmount: t.String(),
   totalWithdrawnAmount: t.String(),
-  taskId: t.Optional(t.String()),
+  approvalSignaturesTaskId: t.Optional(t.String()),
   taskAmount: t.Optional(t.String()),
-  taskExpiredAt: t.Optional(t.Number()),
-  taskCooldown: t.Optional(t.Number()),
+  approvalSignaturesTaskExpired: t.Optional(t.Number()),
+  approvalSignaturesTaskAvailableAt: t.Number(),
   createdAt: t.Number(),
   updatedAt: t.Number(),
 });
@@ -147,7 +147,7 @@ export const createReferrerWithdrawTaskRequest = t.Object({
   referrerWallet: t.String({ pattern: '^0x[a-f0-9]{40}$' }),
   referrerId: t.String(),
   chainId: t.String(),
-  tokenAddress: t.String(),
+  tokenAddress: t.String({ pattern: '^0x[a-f0-9]{40}$' }),
   amount: t.String({ pattern: '^[1-9][0-9]*$' }),
 });
 export const createReferrerWithdrawTaskResponse = referrerBalanceSchema;

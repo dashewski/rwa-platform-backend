@@ -1329,9 +1329,9 @@
             "includeSensitiveData": true
         },
         {
-            "name": "Signers Manager",
+            "name": "Validation Pool",
             "type": "http",
-            "url": "http://signers-manager:3000/health",
+            "url": "http://validators-pool:3000/health",
             "method": "GET",
             "interval": 60,
             "retryInterval": 60,

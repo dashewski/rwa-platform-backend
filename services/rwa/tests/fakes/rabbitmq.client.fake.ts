@@ -33,7 +33,7 @@ export function createFakeRabbitMQClient() {
       connected = value;
     },
 
-    getEvaluationExchange: mock(() => 'evaluation'),
+    getValidationExchange: mock(() => 'validate.exchange'),
 
     isExchangeRegistered: mock((_name: string) => true),
 

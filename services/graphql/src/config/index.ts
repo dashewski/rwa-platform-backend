@@ -19,8 +19,8 @@ export const CONFIG = {
     RWA: {
       URL: String(process.env.RWA_SERVICE_URL),
     },
-    SIGNERS_MANAGER: {
-      URL: String(process.env.SIGNERS_MANAGER_SERVICE_URL),
+    VALIDATORS_POOL: {
+      URL: String(process.env.VALIDATORS_POOL_SERVICE_URL),
     },
     FILES: {
       URL: String(process.env.FILES_SERVICE_URL),

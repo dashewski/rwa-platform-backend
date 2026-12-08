@@ -31,7 +31,7 @@ export type TokenBalancePosition = {
 
 export type FakeTokenBalanceDoc = TokenBalancePosition & {
   _id: Types.ObjectId;
-  balance: number;
+  balance: string;
   lastUpdateBlock: number;
   createdAt: number;
   updatedAt: number;
@@ -85,15 +85,20 @@ export function createFakeTokenBalanceRepository() {
         tokenId: string,
         poolAddress: string,
         chainId: string,
-        amount: number,
+        amount: string,
         lastUpdateBlock: number,
       ) => {
         const now = Math.floor(Date.now() / 1000);
         const key = positionKey({ owner, tokenAddress, tokenId, poolAddress, chainId });
         const existing = store.get(key);
 
+        // Mirrors the real repository: the amount arrives as a decimal string
+        // and is applied with Decimal128 arithmetic in Mongo, so the fake does
+        // the same with BigInt (exact for uint256-sized values).
+        const next = ((existing ? BigInt(existing.balance) : BigInt(0)) + BigInt(amount)).toString();
+
         const doc: FakeTokenBalanceDoc = existing
-          ? { ...existing, balance: existing.balance + amount, lastUpdateBlock, updatedAt: now }
+          ? { ...existing, balance: next, lastUpdateBlock, updatedAt: now }
           : {
               _id: new Types.ObjectId(),
               owner,
@@ -101,7 +106,7 @@ export function createFakeTokenBalanceRepository() {
               tokenId,
               poolAddress,
               chainId,
-              balance: amount,
+              balance: next,
               lastUpdateBlock,
               createdAt: now,
               updatedAt: now,

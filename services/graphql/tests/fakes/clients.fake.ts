@@ -15,20 +15,29 @@ import { mock } from 'bun:test';
 export interface EdenOk<T = any> {
   data: T;
   error: null;
+  status: number;
 }
 
 export interface EdenFail {
   data: null;
   error: { status: number; value: { error: { code: string; message: string } } };
+  status: number;
 }
 
 export type EdenEnvelope<T = any> = EdenOk<T> | EdenFail;
 
-export const edenOk = <T>(data: T): EdenOk<T> => ({ data, error: null });
+/**
+ * The real treaty result carries `status` on the result object itself, next to
+ * `data`/`error`/`response`/`headers` (see @elysiajs/eden treaty types). A
+ * resolver that branches on `response.status` reads that outer field, not
+ * `response.error.status`, so the fake has to carry it too.
+ */
+export const edenOk = <T>(data: T): EdenOk<T> => ({ data, error: null, status: 200 });
 
 export const edenError = (status = 500, code = 'INTERNAL_ERROR', message = 'upstream error'): EdenFail => ({
   data: null,
   error: { status, value: { error: { code, message } } },
+  status,
 });
 
 export type FakeEdenOperation = {

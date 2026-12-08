@@ -98,7 +98,7 @@ describe('PortfolioService (unit, fake repositories)', () => {
       transactionHash: '0xtx0001',
       logIndex: 0,
       blockNumber: 100,
-      amount: 1,
+      amount: '1',
       ...overrides,
     });
   }
@@ -117,7 +117,7 @@ describe('PortfolioService (unit, fake repositories)', () => {
       transactionHash: '0xtransfer0001',
       logIndex: 0,
       blockNumber: 123,
-      amount: 250,
+      amount: '250',
     });
     expect(transactions.store.size).toBe(1);
 
@@ -129,7 +129,7 @@ describe('PortfolioService (unit, fake repositories)', () => {
       TOKEN_ID,
       POOL_ADDRESS,
       CHAIN_ID,
-      -250,
+      '-250',
       123,
     ]);
     expect(balances.updateBalance.mock.calls[1]).toEqual([
@@ -138,15 +138,15 @@ describe('PortfolioService (unit, fake repositories)', () => {
       TOKEN_ID,
       POOL_ADDRESS,
       CHAIN_ID,
-      250,
+      '250',
       123,
     ]);
 
     // Balances are plain increments: the sender ends up negative when the fake
     // holds no prior position, and nothing in the service clamps at zero.
-    expect(balanceOf(FROM)?.balance).toBe(-250);
+    expect(balanceOf(FROM)?.balance).toBe('-250');
     expect(balanceOf(FROM)?.lastUpdateBlock).toBe(123);
-    expect(balanceOf(TO)?.balance).toBe(250);
+    expect(balanceOf(TO)?.balance).toBe('250');
   });
 
   test('processTransfer: accumulates the position across transfers', async () => {
@@ -160,14 +160,14 @@ describe('PortfolioService (unit, fake repositories)', () => {
     expect(transactions.store.size).toBe(2);
     // One document per (owner, token, tokenId, pool, chain) position.
     expect(balances.store.size).toBe(2);
-    expect(balanceOf(TO)?.balance).toBe(140);
+    expect(balanceOf(TO)?.balance).toBe('140');
     expect(balanceOf(TO)?.lastUpdateBlock).toBe(124);
   });
   test('processTransfer: a mint from the zero address credits the receiver only', async () => {
     await transfer({ ...TRANSFER, data: { ...TRANSFER.data, from: ZERO_ADDRESS, amount: '1000' } });
 
     expect(transactions.create).toHaveBeenCalledTimes(1);
-    expect(transactions.create).toHaveBeenCalledWith(expect.objectContaining({ from: ZERO_ADDRESS, amount: 1000 }));
+    expect(transactions.create).toHaveBeenCalledWith(expect.objectContaining({ from: ZERO_ADDRESS, amount: '1000' }));
 
     // No debit leg: the zero address is never written to.
     expect(balances.updateBalance).toHaveBeenCalledTimes(1);
@@ -177,10 +177,10 @@ describe('PortfolioService (unit, fake repositories)', () => {
       TOKEN_ID,
       POOL_ADDRESS,
       CHAIN_ID,
-      1000,
+      '1000',
       123,
     ]);
-    expect(balanceOf(TO)?.balance).toBe(1000);
+    expect(balanceOf(TO)?.balance).toBe('1000');
   });
 
   test('processTransfer: a burn to the zero address debits the sender only', async () => {
@@ -194,10 +194,10 @@ describe('PortfolioService (unit, fake repositories)', () => {
       TOKEN_ID,
       POOL_ADDRESS,
       CHAIN_ID,
-      -500,
+      '-500',
       123,
     ]);
-    expect(balanceOf(FROM)?.balance).toBe(-500);
+    expect(balanceOf(FROM)?.balance).toBe('-500');
   });
 
   test('processTransfer: a self-transfer applies both legs to the same position', async () => {
@@ -207,10 +207,10 @@ describe('PortfolioService (unit, fake repositories)', () => {
     // stored balance is zero while the transaction row is still recorded.
     expect(transactions.create).toHaveBeenCalledTimes(1);
     expect(balances.updateBalance).toHaveBeenCalledTimes(2);
-    expect(balances.updateBalance.mock.calls[0][5]).toBe(-30);
-    expect(balances.updateBalance.mock.calls[1][5]).toBe(30);
+    expect(balances.updateBalance.mock.calls[0][5]).toBe('-30');
+    expect(balances.updateBalance.mock.calls[1][5]).toBe('30');
     expect(balances.store.size).toBe(1);
-    expect(balanceOf(FROM)?.balance).toBe(0);
+    expect(balanceOf(FROM)?.balance).toBe('0');
   });
 
   test('processTransfer: propagates an AppError from the transaction repository', async () => {
@@ -245,8 +245,8 @@ describe('PortfolioService (unit, fake repositories)', () => {
   });
 
   test('getBalances: forwards filter/sort/pagination unchanged and maps every row', async () => {
-    await balances.updateBalance(FROM, TOKEN_ADDRESS, TOKEN_ID, POOL_ADDRESS, CHAIN_ID, 100, 10);
-    await balances.updateBalance(OTHER, TOKEN_ADDRESS, TOKEN_ID, POOL_ADDRESS, CHAIN_ID, 55, 11);
+    await balances.updateBalance(FROM, TOKEN_ADDRESS, TOKEN_ID, POOL_ADDRESS, CHAIN_ID, '100', 10);
+    await balances.updateBalance(OTHER, TOKEN_ADDRESS, TOKEN_ID, POOL_ADDRESS, CHAIN_ID, '55', 11);
 
     const result = await service.getBalances({
       filter: { owner: FROM },
@@ -264,7 +264,7 @@ describe('PortfolioService (unit, fake repositories)', () => {
     expect(row.tokenId).toBe(TOKEN_ID);
     expect(row.poolAddress).toBe(POOL_ADDRESS);
     expect(row.chainId).toBe(CHAIN_ID);
-    expect(row.balance).toBe(100);
+    expect(row.balance).toBe('100');
     expect(row.lastUpdateBlock).toBe(10);
     expect(typeof row.id).toBe('string');
     expect(row.id).toHaveLength(24); // Mongo ObjectId hex
@@ -283,7 +283,7 @@ describe('PortfolioService (unit, fake repositories)', () => {
   });
 
   test('getBalances: returns an empty array when nothing matches', async () => {
-    await balances.updateBalance(FROM, TOKEN_ADDRESS, TOKEN_ID, POOL_ADDRESS, CHAIN_ID, 100, 10);
+    await balances.updateBalance(FROM, TOKEN_ADDRESS, TOKEN_ID, POOL_ADDRESS, CHAIN_ID, '100', 10);
 
     const result = await service.getBalances({ filter: { owner: 'nobody' } });
 
@@ -291,8 +291,8 @@ describe('PortfolioService (unit, fake repositories)', () => {
   });
 
   test('getTransactions: forwards the filter unchanged and maps every row', async () => {
-    await seedTransaction({ from: FROM, transactionHash: '0xtx0001', blockNumber: 100, amount: 1.5 });
-    await seedTransaction({ from: OTHER, transactionHash: '0xtx0002', blockNumber: 101, amount: 2 });
+    await seedTransaction({ from: FROM, transactionHash: '0xtx0001', blockNumber: 100, amount: '1.5' });
+    await seedTransaction({ from: OTHER, transactionHash: '0xtx0002', blockNumber: 101, amount: '2' });
 
     const result = await service.getTransactions({
       filter: { from: FROM },
@@ -313,7 +313,7 @@ describe('PortfolioService (unit, fake repositories)', () => {
     expect(row.chainId).toBe(CHAIN_ID);
     expect(row.transactionHash).toBe('0xtx0001');
     expect(row.blockNumber).toBe(100);
-    expect(row.amount).toBe(1.5);
+    expect(row.amount).toBe('1.5');
     expect(typeof row.id).toBe('string');
     expect(row.id).toHaveLength(24);
     expect(row).not.toHaveProperty('_id');

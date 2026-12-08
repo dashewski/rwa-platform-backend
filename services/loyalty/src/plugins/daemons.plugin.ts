@@ -1,5 +1,6 @@
 import { Elysia } from 'elysia';
 import { InboxConsumerDaemon } from '../daemons/inboxConsumer.daemon';
+import { OutboxPublisherDaemon } from '../daemons/outboxPublisher.daemon';
 import type { ServicesPlugin } from './services.plugin';
 import type { ClientsPlugin } from './clients.plugin';
 import { withTraceSync, withTraceAsync } from '@shared/monitoring/src/tracing';
@@ -16,8 +17,18 @@ export const createDaemonsPlugin = async (servicesPlugin: ServicesPlugin, client
       ),
   );
 
+  const outboxPublisherDaemon = withTraceSync(
+    'loyalty.init.daemons.outbox_publisher',
+    () =>
+      new OutboxPublisherDaemon(
+        servicesPlugin.decorator.outboxPublisherService,
+        clientsPlugin.decorator.rabbitMQClient,
+      ),
+  );
+
   await withTraceAsync('loyalty.init.daemons.initialize', async () => {
     await inboxConsumerDaemon.initialize();
+    await outboxPublisherDaemon.initialize();
   });
 
   const plugin = withTraceSync('loyalty.init.daemons.plugin', () =>
@@ -25,11 +36,17 @@ export const createDaemonsPlugin = async (servicesPlugin: ServicesPlugin, client
       .use(servicesPlugin)
       .use(clientsPlugin)
       .decorate('inboxConsumerDaemon', inboxConsumerDaemon)
+      .decorate('outboxPublisherDaemon', outboxPublisherDaemon)
       .onStop(async () => {
         await withTraceAsync('loyalty.stop.daemons', async () => {
           if (inboxConsumerDaemon) {
             await inboxConsumerDaemon.stop();
             logger.info('Inbox consumer daemon stopped');
+          }
+
+          if (outboxPublisherDaemon) {
+            outboxPublisherDaemon.stop();
+            logger.info('Outbox publisher daemon stopped');
           }
         });
       }),

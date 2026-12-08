@@ -10,7 +10,7 @@ import {
   UPDATE_BUSINESS_RISK_SCORE,
   REQUEST_BUSINESS_APPROVAL_SIGNATURES,
 } from "../utils/graphql/schema/rwa";
-import { GET_SIGNATURE_TASK } from "../utils/graphql/schema/signers-manager";
+import { GET_VALIDATION_TASK } from "../utils/graphql/schema/validators-pool";
 import { requestHold, requestGas } from "../utils/requestTokens";
 import { writeFile } from "fs/promises";
 import { join } from "path";
@@ -97,15 +97,15 @@ describe("RWA Business Deployment", () => {
     expect(businessRiskScore).toBeGreaterThanOrEqual(1);
     expect(businessRiskScore).toBeLessThanOrEqual(100);
 
-    // Request signatures
+    // Request signatures. feesTokenAddress is the fee token: it keys the loyalty
+    // tier and becomes deployFeeToken in the signed preimage. The wallet/fee
+    // inputs are deprecated and derived server-side.
     const sigResult = await makeGraphQLRequest(
       REQUEST_BUSINESS_APPROVAL_SIGNATURES,
       {
         input: {
           id: businessId,
-          ownerWallet: wallet.address,
-          deployerWallet: wallet.address,
-          createRWAFee: "100"
+          feesTokenAddress: HOLD_TOKEN_ADDRESS,
         },
       },
       accessToken
@@ -119,7 +119,7 @@ describe("RWA Business Deployment", () => {
 
     // Get signatures
     const taskResult = await makeGraphQLRequest(
-      GET_SIGNATURE_TASK,
+      GET_VALIDATION_TASK,
       {
         input: {
           taskId: businessApprovalSignaturesTaskId,
@@ -129,10 +129,16 @@ describe("RWA Business Deployment", () => {
     );
 
     expect(taskResult.errors).toBeUndefined();
-    expect(taskResult.data.getSignatureTask.completed).toBe(true);
+    expect(taskResult.data.getValidationTask.completed).toBe(true);
 
-    // Request tokens
-    await requestHold(accessToken, 500);
+    // The snapshot the backend froze into the reservation; the signatures cover these.
+    const business = (await makeGraphQLRequest(GET_BUSINESS, { id: businessId }, accessToken)).data.getBusiness;
+    expect(business.approvalSignaturesTaskId).toBe(businessApprovalSignaturesTaskId);
+    expect(business.deployFeeToken.toLowerCase()).toBe(HOLD_TOKEN_ADDRESS.toLowerCase());
+
+    // Request tokens: the fee is createRWAFee whole tokens (tier 1000 for a fresh
+    // wallet), 500 would not cover the transferFrom.
+    await requestHold(accessToken, 2000);
     await requestGas(accessToken, 0.0035);
     await new Promise(resolve => setTimeout(resolve, 10000));
 
@@ -149,26 +155,27 @@ describe("RWA Business Deployment", () => {
     );
     await approveTx.wait();
 
-    const signatures = taskResult.data.getSignatureTask.signatures;
-    const signers = signatures.map((sig: any) => ethers.getAddress(sig.signer));
+    const signatures = taskResult.data.getValidationTask.signatures;
+    const signers = signatures.map((sig: any) => ethers.getAddress(sig.validator));
     const signatureValues = signatures.map((sig: any) => sig.signature);
-    const expired = taskResult.data.getSignatureTask.expired;
+    const expired = taskResult.data.getValidationTask.expired;
 
     // Deploy RWA contract
     const factory = new ethers.Contract(
       FACTORY_ADDRESS,
       [
-        "function deployRWA(uint256 createRWAFee, string calldata entityId, string calldata entityOwnerId, string calldata entityOwnerType, address owner, address[] calldata signers, bytes[] calldata signatures, uint256 expired)",
+        "function deployRWA(address feeToken, uint256 createRWAFee, string calldata entityId, string calldata entityOwnerId, string calldata entityOwnerType, address owner, address[] calldata signers, bytes[] calldata signatures, uint256 expired)",
       ],
       wallet
     );
 
     const deployTx = await factory.deployRWA(
-      '100',
-      businessId,
-      companyId,
-      "company",
-      wallet.address,
+      business.deployFeeToken,
+      business.createRWAFee,
+      business.id,
+      business.ownerId,
+      business.ownerType,
+      business.ownerWallet,
       signers,
       signatureValues,
       expired,

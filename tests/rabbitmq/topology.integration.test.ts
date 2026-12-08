@@ -21,8 +21,8 @@ import { RabbitMQClient as ChartsClient } from '../../services/charts/src/client
 import { RabbitMQClient as DaoClient } from '../../services/dao/src/clients/rabbitmq.client';
 import { RabbitMQClient as LoyaltyClient } from '../../services/loyalty/src/clients/rabbitmq.client';
 import { RabbitMQClient as PortfolioClient } from '../../services/portfolio/src/clients/rabbitmq.client';
-import { RabbitMQClient as SignerClient } from '../../services/signer/src/clients/rabbitmq.client';
-import { RabbitMQClient as SignersManagerClient } from '../../services/signers-manager/src/clients/rabbitmq.client';
+import { RabbitMQClient as ValidatorClient } from '../../services/validator/src/clients/rabbitmq.client';
+import { RabbitMQClient as ValidatorsPoolClient } from '../../services/validators-pool/src/clients/rabbitmq.client';
 import { RabbitMQClient as AiEvaluatorClient } from '../../services/ai-evaluator/src/clients/rabbitmq.client';
 import { RabbitMQClient as BlockchainScannerClient } from '../../services/blockchain-scanner/src/clients/rabbitmq.client';
 
@@ -46,11 +46,11 @@ const CHAIN_IDS = (process.env.CHAIN_IDS ?? '97').split(',');
 /** The scanner consumes a single chain id. */
 const CHAIN_ID = process.env.CHAIN_ID ?? '97';
 
-/** The signer queue name is SERVICE_NAME, so the test reads the same variables. */
-const SIGNER_NAMES = [
-  process.env.SIGNER_1_SERVICE_NAME ?? 'signer-1',
-  process.env.SIGNER_2_SERVICE_NAME ?? 'signer-2',
-  process.env.SIGNER_3_SERVICE_NAME ?? 'signer-3',
+/** The validator queue name is SERVICE_NAME, so the test reads the same variables. */
+const VALIDATOR_NAMES = [
+  process.env.VALIDATOR_1_SERVICE_NAME ?? 'validator1',
+  process.env.VALIDATOR_2_SERVICE_NAME ?? 'validator2',
+  process.env.VALIDATOR_3_SERVICE_NAME ?? 'validator3',
 ];
 
 async function waitFor(condition: () => boolean | Promise<boolean>, timeoutMs: number): Promise<void> {
@@ -69,8 +69,8 @@ describe('RabbitMQ topology over the real broker', () => {
     new DaoClient(URI, CHAIN_IDS),
     new LoyaltyClient(URI, CHAIN_IDS),
     new PortfolioClient(URI, CHAIN_IDS),
-    ...SIGNER_NAMES.map((name) => new SignerClient(URI, name)),
-    new SignersManagerClient(URI),
+    ...VALIDATOR_NAMES.map((name) => new ValidatorClient(URI, name)),
+    new ValidatorsPoolClient(URI),
     new AiEvaluatorClient(URI),
     new BlockchainScannerClient(URI, CHAIN_ID),
   ];
@@ -109,8 +109,9 @@ describe('RabbitMQ topology over the real broker', () => {
     const finite = [
       'evaluation.requests',
       'evaluation.results',
-      'sign.responses',
-      ...SIGNER_NAMES.map((name) => `sign.requests.${name}`),
+      'validate.requests',
+      'validate.responses',
+      ...VALIDATOR_NAMES.map((name) => `validate.requests.${name}`),
     ];
 
     for (const queue of alwaysRetry) {
@@ -151,7 +152,7 @@ describe('RabbitMQ topology over the real broker', () => {
     }
   }, 60_000);
 
-  test('a direct exchange with one routing key delivers a copy to every bound queue (the sign flow)', async () => {
+  test('a direct exchange with one routing key delivers a copy to every bound queue (the validation flow)', async () => {
     const run = `${process.pid}-${Date.now()}`;
     const exchange = `it.fanout.exchange.${run}`;
     const queues = [1, 2, 3].map((index) => `it.fanout.queue.${index}.${run}`);

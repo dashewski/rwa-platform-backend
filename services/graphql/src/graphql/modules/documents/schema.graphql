@@ -32,10 +32,6 @@ type Folder {
   updatedAt: Float!
 }
 
-enum ParentTypes {
-    business,
-    pool
-}
 # Update document input
 input UpdateDocumentInput {
   id: ID!

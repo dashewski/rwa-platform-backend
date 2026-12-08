@@ -1,5 +1,6 @@
 import { Elysia } from 'elysia';
 import { InboxConsumerService } from '@shared/inbox-consumer';
+import { OutboxPublisherService } from '@shared/outbox-publisher';
 import { LoyaltyService } from '../services/loyalty.service';
 import type { RepositoriesPlugin } from './repositories.plugin';
 import type { ClientsPlugin } from './clients.plugin';
@@ -12,6 +13,15 @@ export const createServicesPlugin = (
   feeTokenDecimals: Record<string, Record<string, number>>,
   supportedNetworks: any[],
 ) => {
+  const outboxPublisherService = withTraceSync(
+    'loyalty.init.services.outbox_publisher',
+    () =>
+      new OutboxPublisherService(
+        clientsPlugin.decorator.rabbitMQClient,
+        repositoriesPlugin.decorator.outboxPublisherMessageRepository,
+      ),
+  );
+
   const loyaltyService = withTraceSync(
     'loyalty.init.services.loyalty',
     () =>
@@ -24,7 +34,7 @@ export const createServicesPlugin = (
         repositoriesPlugin.decorator.userFeesRepository,
         referralRewardBasisPoints,
         feeTokenDecimals,
-        clientsPlugin.decorator.signersManagerClient,
+        outboxPublisherService,
         supportedNetworks,
       ),
   );
@@ -39,7 +49,8 @@ export const createServicesPlugin = (
       .use(repositoriesPlugin)
       .use(clientsPlugin)
       .decorate('loyaltyService', loyaltyService)
-      .decorate('inboxConsumerService', inboxConsumerService),
+      .decorate('inboxConsumerService', inboxConsumerService)
+      .decorate('outboxPublisherService', outboxPublisherService),
   );
 
   return plugin;

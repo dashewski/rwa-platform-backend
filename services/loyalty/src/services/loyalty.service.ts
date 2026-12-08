@@ -7,9 +7,9 @@ import type { SortOrder } from 'mongoose';
 import mongoose from 'mongoose';
 import type { IReferralEntity } from '../models/entity/referral.entity';
 import type { IProtocolFeesEntity } from '../models/entity/protocolFees.entity';
-import type { SignersManagerClient } from '../clients/eden.clients';
+import type { OutboxPublisherService } from '@shared/outbox-publisher';
+import type { RabbitMQClient } from '../clients/rabbitmq.client';
 import { AppError } from '@shared/errors/app-errors';
-import { ethers } from 'ethers';
 import { ReferrerBalanceRepository } from '../repositories/referrerBalance.repository';
 import { ReferrerRewardRepository } from '../repositories/referrerReward.repository';
 import { ReferrerWithdrawalRepository } from '../repositories/referrerWithdrawal.repository';
@@ -35,7 +35,7 @@ export class LoyaltyService {
     private readonly userFeesRepository: UserFeesRepository,
     private readonly referralRewardBasisPoints: number,
     private readonly feeTokenDecimals: Record<string, Record<string, number>>,
-    private readonly signersManagerClient: SignersManagerClient,
+    private readonly outboxPublisher: OutboxPublisherService<RabbitMQClient>,
     private readonly supportedNetworks: NetworkConfig[],
   ) {
     mongoose.set('transactionAsyncLocalStorage', true);
@@ -43,18 +43,6 @@ export class LoyaltyService {
 
   private isChainIdSupported(chainId: string): boolean {
     return this.supportedNetworks.some((network) => network.chainId === chainId);
-  }
-
-  private getNetworkConfig(chainId: string): NetworkConfig {
-    const network = this.supportedNetworks.find((network) => network.chainId === chainId);
-    if (!network) {
-      throw new AppError({
-        message: `Chain ID ${chainId} is not supported`,
-        statusCode: 403,
-        code: 'NOT_ALLOWED',
-      });
-    }
-    return network;
   }
 
   @TraceDecorator()
@@ -562,7 +550,6 @@ export class LoyaltyService {
       });
     }
 
-    const now = Math.floor(Date.now() / 1000);
     const referrerWallet = params.referrerWallet.toLowerCase();
     const tokenAddress = params.tokenAddress.toLowerCase();
 
@@ -601,100 +588,43 @@ export class LoyaltyService {
       });
     }
 
-    const expired = now + 60 * 10;
-    const cooldown = now + 60 * 60 * 24 * 30;
+    const now = Math.floor(Date.now() / 1000);
+    const expired = now + 60 * 60 * 24 * 30; // 30 days
+    const taskId = new mongoose.Types.ObjectId().toString();
 
-    const acquired = await this.referrerBalanceRepository.acquireWithdrawTask(
-      referrerWallet,
-      params.referrerId,
-      params.chainId,
-      tokenAddress,
-      now,
-      cooldown,
-    );
-
-    if (!acquired) {
-      throw new AppError({
-        message: 'Cooldown period active',
-        statusCode: 403,
-        code: 'NOT_ALLOWED',
-      });
-    }
-
-    const network = this.getNetworkConfig(params.chainId);
-
-    const messageHash = this.generateWithdrawMessageHash(
-      params.chainId,
-      network.referralTreasuryAddress,
-      referrerWallet,
-      tokenAddress,
-      params.amount,
-      expired,
-    );
-
-    let taskResponse: Awaited<ReturnType<typeof this.signersManagerClient.createSignatureTask.post>>;
-
-    try {
-      taskResponse = await this.signersManagerClient.createSignatureTask.post({
-        ownerId: params.referrerId,
-        ownerType: 'user',
-        hash: messageHash,
-        expired,
-        requiredSignatures: 3,
-      });
-    } catch (error) {
-      await this.referrerBalanceRepository.releaseWithdrawTask(
+    await mongoose.connection.transaction(async () => {
+      await this.referrerBalanceRepository.reserveApprovalSignatures(
         referrerWallet,
         params.referrerId,
         params.chainId,
         tokenAddress,
+        { taskId, expired, taskAmount: params.amount },
       );
-      throw error;
-    }
 
-    if (taskResponse.error) {
-      await this.referrerBalanceRepository.releaseWithdrawTask(
-        referrerWallet,
-        params.referrerId,
-        params.chainId,
-        tokenAddress,
+      await this.outboxPublisher.publish(
+        this.outboxPublisher.rabbitClient.getValidationExchange(),
+        'create',
+        {
+          taskId,
+          method: 'REFERRER_WITHDRAW',
+          target: balance._id.toString(),
+          ownerId: params.referrerId,
+          ownerType: 'user',
+          requiredSignatures: 3,
+          expired,
+        },
+        taskId,
       );
-      throw taskResponse.error;
-    }
+    });
 
-    const balanceRecord = await this.referrerBalanceRepository.setWithdrawTask(
+    const balanceRecord = await this.referrerBalanceRepository.findByReferrerAndToken(
       referrerWallet,
       params.referrerId,
       params.chainId,
       tokenAddress,
-      { taskId: taskResponse.data.id, taskAmount: params.amount, taskExpiredAt: expired, taskCooldown: cooldown },
     );
 
-    return this.mapReferrerBalance(balanceRecord);
-  }
-
-  private generateWithdrawMessageHash(
-    chainId: string,
-    referralTreasuryAddress: string,
-    referrerWallet: string,
-    tokenAddress: string,
-    amount: string,
-    expired: number,
-  ): string {
-    const innerHash = ethers.solidityPackedKeccak256(
-      ['uint256', 'address', 'address', 'string', 'address', 'uint256', 'uint256'],
-      [
-        BigInt(chainId),
-        ethers.getAddress(referralTreasuryAddress),
-        ethers.getAddress(referrerWallet),
-        'withdraw',
-        ethers.getAddress(tokenAddress),
-        BigInt(amount),
-        BigInt(expired),
-      ],
-    );
-
-    return innerHash;
+    return this.mapReferrerBalance(balanceRecord!);
   }
 
   @TraceDecorator()
@@ -833,10 +763,10 @@ export class LoyaltyService {
       tokenAddress: balance.tokenAddress,
       totalRewardAmount: balance.totalRewardAmount?.toString() || '0',
       totalWithdrawnAmount: balance.totalWithdrawnAmount?.toString() || '0',
-      taskId: balance.taskId ?? undefined,
+      approvalSignaturesTaskId: balance.approvalSignaturesTaskId ?? undefined,
       taskAmount: balance.taskAmount ?? undefined,
-      taskExpiredAt: balance.taskExpiredAt ?? undefined,
-      taskCooldown: balance.taskCooldown ?? undefined,
+      approvalSignaturesTaskExpired: balance.approvalSignaturesTaskExpired ?? undefined,
+      approvalSignaturesTaskAvailableAt: balance.approvalSignaturesTaskAvailableAt ?? 0,
       createdAt: balance.createdAt,
       updatedAt: balance.updatedAt,
     };

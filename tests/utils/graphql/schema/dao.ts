@@ -1,13 +1,15 @@
 import { gql } from "graphql-request";
 
+// The dao service exposes no `Staking` aggregate: the per-user stake lives on
+// DaoUser (platformTokenStakedAmount + stakingLockTimestamp), and the per-event
+// ledger lives in StakingHistory. GET_STAKING therefore reads DaoUser.
 export const GET_STAKING = gql`
-  query GetStaking($input: GetStakingFilterInput) {
-    getStaking(input: $input) {
+  query GetStaking($input: GetDaoUsersFilterInput) {
+    getDaoUsers(input: $input) {
       id
-      staker
-      amount
-      unlockTimestamp
-      lastStakeTimestamp
+      user
+      platformTokenStakedAmount
+      stakingLockTimestamp
       chainId
       createdAt
       updatedAt
@@ -26,12 +28,12 @@ export const GET_PROPOSALS = gql`
       description
       creationTime
       endTime
-      state
-      executor
-      canceller
+      executed
+      cancelled
       chainId
       transactionHash
       logIndex
+      blockNumber
       createdAt
       updatedAt
     }
@@ -39,16 +41,15 @@ export const GET_PROPOSALS = gql`
 `;
 
 export const GET_VOTES = gql`
-  query GetVotes($input: GetVotesFilterInput) {
-    getVotes(input: $input) {
+  query GetProposalVotes($input: GetProposalVotesFilterInput) {
+    getProposalVotes(input: $input) {
       id
       proposalId
-      chainId
-      governanceAddress
-      voterWallet
+      voter
       support
       weight
       reason
+      chainId
       transactionHash
       logIndex
       blockNumber
@@ -63,9 +64,9 @@ export const GET_STAKING_HISTORY = gql`
     getStakingHistory(input: $input) {
       id
       staker
+      type
       amount
-      rewards
-      operation
+      newVotingPower
       chainId
       transactionHash
       logIndex
@@ -80,16 +81,21 @@ export const GET_TIMELOCK_TASKS = gql`
   query GetTimelockTasks($input: GetTimelockTasksFilterInput) {
     getTimelockTasks(input: $input) {
       id
-      txHash
       target
       data
       eta
       executed
       cancelled
       chainId
-      transactionHash
-      logIndex
-      blockNumber
+      creationTx
+      creationBlockNumber
+      creationLogIndex
+      executeTx
+      executeBlockNumber
+      executeLogIndex
+      cancelledTx
+      cancelledBlockNumber
+      cancelledLogIndex
       createdAt
       updatedAt
     }
@@ -97,16 +103,17 @@ export const GET_TIMELOCK_TASKS = gql`
 `;
 
 export const GET_TREASURY_WITHDRAWS = gql`
-  query GetTreasuryWithdraws($input: GetTreasuryWithdrawsFilterInput) {
-    getTreasuryWithdraws(input: $input) {
+  query GetTreasuryWithdrawals($input: GetTreasuryWithdrawalsFilterInput) {
+    getTreasuryWithdrawals(input: $input) {
       id
-      recipient
+      to
       token
       isNative
       amount
       chainId
       transactionHash
       logIndex
+      blockNumber
       createdAt
       updatedAt
     }

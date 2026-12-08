@@ -13,6 +13,7 @@ import { InboxConsumerDaemon } from '../src/daemons/inboxConsumer.daemon';
 import type { RabbitMQClient } from '../src/clients/rabbitmq.client';
 import type { LoyaltyService } from '../src/services/loyalty.service';
 import type { InboxConsumerService } from '@shared/inbox-consumer';
+import { LOCAL_DEPLOYMENT_ADDRESSES } from '../../../tests/utils/localAddresses';
 
 const QUEUE = 'blockchain.97.events.loyalty';
 
@@ -73,7 +74,7 @@ function makeEvent(name: string) {
     chainId: '97',
     name,
     transactionHash: '0x' + 'ab'.repeat(32),
-    address: '0xcf56E77069cC2aBfA6c1Df9bfD4155F782697B9D',
+    address: LOCAL_DEPLOYMENT_ADDRESSES.ReferralTreasury,
     logIndex: 7,
     blockNumber: 123_456,
     timestamp: 1_700_000_000,

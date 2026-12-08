@@ -18,6 +18,9 @@ export const GET_BUSINESS = gql`
       imageUrl
       approvalSignaturesTaskId
       approvalSignaturesTaskExpired
+      approvalSignaturesTaskAvailableAt
+      createRWAFee
+      deployFeeToken
       country
       businessType
       socials {
@@ -162,13 +165,8 @@ export const REQUEST_BUSINESS_APPROVAL_SIGNATURES = gql`
   mutation RequestBusinessApprovalSignatures($input: RequestBusinessApprovalSignaturesInput!) {
     requestBusinessApprovalSignatures(input: $input) {
       taskId
+      fee
     }
-  }
-`;
-
-export const REJECT_BUSINESS_APPROVAL_SIGNATURES = gql`
-  mutation RejectBusinessApprovalSignatures($id: ID!) {
-    rejectBusinessApprovalSignatures(id: $id)
   }
 `;
 
@@ -250,6 +248,10 @@ export const GET_POOL = gql`
       # Approval
       approvalSignaturesTaskId
       approvalSignaturesTaskExpired
+      approvalSignaturesTaskAvailableAt
+
+      # Fee, frozen into the deployPool preimage at request time
+      createPoolFeeRatio
 
       # Timestamps
       createdAt
@@ -603,12 +605,8 @@ export const REQUEST_POOL_APPROVAL_SIGNATURES = gql`
   mutation RequestPoolApprovalSignatures($input: RequestPoolApprovalSignaturesInput!) {
     requestPoolApprovalSignatures(input: $input) {
       taskId
+      fee
     }
   }
 `;
 
-export const REJECT_POOL_APPROVAL_SIGNATURES = gql`
-  mutation RejectPoolApprovalSignatures($id: ID!) {
-    rejectPoolApprovalSignatures(id: $id)
-  }
-`;

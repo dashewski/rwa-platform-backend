@@ -36,7 +36,7 @@ function createFakeRepository(rows: Row[] = []) {
     rows,
     releaseCalls: [] as string[],
     markSentCalls: [] as string[],
-    markAttemptFailedCalls: [] as Array<{ id: string; maxAttempts: number }>,
+    markAttemptFailedCalls: [] as Array<{ id: string; maxAttempts: number; retryDelaySeconds: number }>,
     failClaim: null as Error | null,
     failMarkSent: null as Error | null,
     failMarkAttemptFailed: null as Error | null,
@@ -98,8 +98,8 @@ function createFakeRepository(rows: Row[] = []) {
       state.events.push(`markSent:${id}`);
     }),
 
-    markAttemptFailed: mock(async (id: string, maxAttempts: number): Promise<Row | null> => {
-      state.markAttemptFailedCalls.push({ id, maxAttempts });
+    markAttemptFailed: mock(async (id: string, maxAttempts: number, retryDelaySeconds: number): Promise<Row | null> => {
+      state.markAttemptFailedCalls.push({ id, maxAttempts, retryDelaySeconds });
       if (state.failMarkAttemptFailed) throw state.failMarkAttemptFailed;
 
       if (state.markAttemptFailedResult) return state.markAttemptFailedResult;
@@ -252,7 +252,7 @@ describe('OutboxPublisherService (unit, fake repository + fake rabbit client)', 
     test('releases the stuck rows first, then publishes pending rows one by one in order', async () => {
       build([row({ _id: 'a', messageId: 'm1' }), row({ _id: 'b', messageId: 'm2' })]);
 
-      await service.processOutbox(EXCHANGE, true, 1, 5);
+      await service.processOutbox(EXCHANGE, true, 1, 5, 30);
 
       expect(repository.state.releaseCalls).toEqual([EXCHANGE]);
       expect(repository.state.events).toEqual([
@@ -271,7 +271,7 @@ describe('OutboxPublisherService (unit, fake repository + fake rabbit client)', 
       build([row({ _id: 'a', messageId: 'm1' }), row({ _id: 'b', messageId: 'm2' })]);
       rabbit.state.failNextPublish = new Error('channel closed');
 
-      await service.processOutbox(EXCHANGE, true, 1, 5);
+      await service.processOutbox(EXCHANGE, true, 1, 5, 30);
 
       expect(repository.state.events).toEqual([`release:${EXCHANGE}`, 'claim:m1', 'attemptFailed:a:1:sending']);
       expect(repository.state.rows.find((entry) => entry._id === 'b')?.status).toBe('pending');
@@ -282,24 +282,24 @@ describe('OutboxPublisherService (unit, fake repository + fake rabbit client)', 
       build([row({ _id: 'a', messageId: 'm1', attempts: 2 })]);
       rabbit.state.failNextPublish = new Error('channel closed');
 
-      await service.processOutbox(EXCHANGE, true, 1, 5);
+      await service.processOutbox(EXCHANGE, true, 1, 5, 30);
 
       expect(rabbit.publish).toHaveBeenCalledTimes(1);
-      expect(repository.state.markAttemptFailedCalls).toEqual([{ id: 'a', maxAttempts: 5 }]);
+      expect(repository.state.markAttemptFailedCalls).toEqual([{ id: 'a', maxAttempts: 5, retryDelaySeconds: 30 }]);
     });
 
     test('reaching maxAttempts marks the row failed and does not retry it anymore', async () => {
       build([row({ _id: 'a', messageId: 'm1', attempts: 4 })]);
       rabbit.state.failNextPublish = new Error('channel closed');
 
-      await service.processOutbox(EXCHANGE, true, 1, 5);
+      await service.processOutbox(EXCHANGE, true, 1, 5, 30);
 
       expect(repository.state.rows[0].status).toBe('failed');
       expect(countOf('outbox_publisher_failed_total')).toBe(1);
       expect(logLines.some((line) => line.includes('failed after 5 attempts'))).toBe(true);
 
       rabbit.state.failNextPublish = null;
-      await service.processOutbox(EXCHANGE, true, 1, 5);
+      await service.processOutbox(EXCHANGE, true, 1, 5, 30);
 
       expect(rabbit.published).toHaveLength(0);
     });
@@ -308,10 +308,10 @@ describe('OutboxPublisherService (unit, fake repository + fake rabbit client)', 
       build([row({ _id: 'a', messageId: 'm1' })]);
       repository.state.failMarkSent = new Error('write concern failed');
 
-      await service.processOutbox(EXCHANGE, true, 1, 5);
+      await service.processOutbox(EXCHANGE, true, 1, 5, 30);
 
       expect(rabbit.published).toHaveLength(1);
-      expect(repository.state.markAttemptFailedCalls).toEqual([{ id: 'a', maxAttempts: 5 }]);
+      expect(repository.state.markAttemptFailedCalls).toEqual([{ id: 'a', maxAttempts: 5, retryDelaySeconds: 30 }]);
       expect(countOf('outbox_publisher_published_total')).toBe(0);
     });
 
@@ -319,14 +319,14 @@ describe('OutboxPublisherService (unit, fake repository + fake rabbit client)', 
       build([row({ _id: 'a', messageId: 'm1' })]);
       repository.state.failClaim = new Error('MongoServerSelectionError');
 
-      await service.processOutbox(EXCHANGE, true, 1, 5);
+      await service.processOutbox(EXCHANGE, true, 1, 5, 30);
 
       expect(rabbit.published).toHaveLength(0);
       expect(logLines.some((line) => line.includes('outbox claim failed'))).toBe(true);
     });
 
     test('an empty outbox is a no-op after the release step', async () => {
-      await service.processOutbox(EXCHANGE, true, 1, 5);
+      await service.processOutbox(EXCHANGE, true, 1, 5, 30);
 
       expect(repository.state.events).toEqual([`release:${EXCHANGE}`]);
       expect(counters).toEqual([]);
@@ -350,7 +350,7 @@ describe('OutboxPublisherService (unit, fake repository + fake rabbit client)', 
         inFlight -= 1;
       });
 
-      await service.processOutbox(EXCHANGE, false, 2, 5);
+      await service.processOutbox(EXCHANGE, false, 2, 5, 30);
 
       expect(maxInFlight).toBe(2);
       expect(repository.state.markSentCalls).toHaveLength(3);
@@ -361,7 +361,7 @@ describe('OutboxPublisherService (unit, fake repository + fake rabbit client)', 
       build([row({ _id: 'a', messageId: 'm1' }), row({ _id: 'b', messageId: 'm2' })]);
       rabbit.state.failNextPublish = new Error('channel closed');
 
-      await service.processOutbox(EXCHANGE, false, 1, 5);
+      await service.processOutbox(EXCHANGE, false, 1, 5, 30);
 
       expect(repository.state.markSentCalls).toHaveLength(1);
       expect(repository.state.markAttemptFailedCalls).toHaveLength(1);
@@ -377,7 +377,7 @@ describe('OutboxPublisherService (unit, fake repository + fake rabbit client)', 
         finished += 1;
       });
 
-      await service.processOutbox(EXCHANGE, false, 5, 5);
+      await service.processOutbox(EXCHANGE, false, 5, 5, 30);
 
       expect(finished).toBe(2);
     });

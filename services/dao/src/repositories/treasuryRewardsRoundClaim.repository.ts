@@ -7,12 +7,6 @@ import { TraceDecorator } from '@shared/monitoring/src/traceDecorator';
 export class TreasuryRewardsRoundClaimRepository {
   constructor(private readonly model = TreasuryRewardsRoundClaimEntity) {}
 
-  /**
-   * Записывает одну выплату по Treasury_RoundClaimed.
-   * burned и paid приходят строками и здесь переводятся в Decimal128.
-   * burned - сколько поинтов сожгли, paid - сколько токенов получили.
-   * Ключ идемпотентности - уникальный индекс по transactionHash + logIndex.
-   */
   @TraceDecorator()
   async create(
     data: Pick<
@@ -31,9 +25,6 @@ export class TreasuryRewardsRoundClaimRepository {
     return doc.toObject();
   }
 
-  /**
-   * Все выплаты конкретного раунда, новые сверху.
-   */
   @TraceDecorator()
   async findByRound(chainId: string, roundId: string, limit: number = 100, offset: number = 0) {
     return await this.model
@@ -44,9 +35,6 @@ export class TreasuryRewardsRoundClaimRepository {
       .lean();
   }
 
-  /**
-   * Все выплаты конкретного кошелька, новые сверху.
-   */
   @TraceDecorator()
   async findByUser(user: string, chainId: string, limit: number = 100, offset: number = 0) {
     return await this.model
@@ -57,9 +45,6 @@ export class TreasuryRewardsRoundClaimRepository {
       .lean();
   }
 
-  /**
-   * Постраничная выборка выплат по произвольному фильтру.
-   */
   @TraceDecorator()
   async findAll(
     filter: FilterQuery<typeof this.model> = {},

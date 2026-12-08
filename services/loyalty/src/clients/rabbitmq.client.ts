@@ -8,6 +8,10 @@ export class RabbitMQClient extends BaseRabbitMQClient {
     super(uri, 'loyalty');
   }
 
+  getValidationExchange() {
+    return 'validate.exchange';
+  }
+
   getBlockchainEventsExchange(chainId: string) {
     return `blockchain.${chainId}.events`;
   }
@@ -22,12 +26,19 @@ export class RabbitMQClient extends BaseRabbitMQClient {
 
   getTopologyDefinition() {
     return {
-      exchanges: Object.fromEntries(
-        this.chainIds.map((chainId) => [
-          this.getBlockchainEventsExchange(chainId),
-          { type: 'direct' as const, options: { durable: true }, allowUnrouted: true },
-        ]),
-      ),
+      exchanges: {
+        [this.getValidationExchange()]: {
+          type: 'direct' as const,
+          options: { durable: true },
+          allowUnrouted: false,
+        },
+        ...Object.fromEntries(
+          this.chainIds.map((chainId) => [
+            this.getBlockchainEventsExchange(chainId),
+            { type: 'direct' as const, options: { durable: true }, allowUnrouted: true },
+          ]),
+        ),
+      },
       queues: Object.fromEntries(
         this.chainIds.map((chainId) => [
           this.getBlockchainEventsQueue(chainId),

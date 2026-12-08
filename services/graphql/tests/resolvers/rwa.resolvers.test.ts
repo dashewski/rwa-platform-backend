@@ -22,18 +22,17 @@ import { createBusiness } from '../../src/graphql/modules/rwa/resolvers/mutation
 import { createBusinessWithAI } from '../../src/graphql/modules/rwa/resolvers/mutations/business/createBusinessWithAI';
 import { editBusiness } from '../../src/graphql/modules/rwa/resolvers/mutations/business/editBusiness';
 import { requestBusinessApprovalSignatures } from '../../src/graphql/modules/rwa/resolvers/mutations/business/requestBusinessApprovalSignatures';
-import { rejectBusinessApprovalSignatures } from '../../src/graphql/modules/rwa/resolvers/mutations/business/rejectBusinessApprovalSignatures';
 
 import { createPool } from '../../src/graphql/modules/rwa/resolvers/mutations/pool/createPool';
 import { createPoolWithAI } from '../../src/graphql/modules/rwa/resolvers/mutations/pool/createPoolWithAI';
 import { editPool } from '../../src/graphql/modules/rwa/resolvers/mutations/pool/editPool';
 import { requestPoolApprovalSignatures } from '../../src/graphql/modules/rwa/resolvers/mutations/pool/requestPoolApprovalSignatures';
-import { rejectPoolApprovalSignatures } from '../../src/graphql/modules/rwa/resolvers/mutations/pool/rejectPoolApprovalSignatures';
 
 import { poolDeployed } from '../../src/graphql/modules/rwa/resolvers/subscriptions/poolDeployed';
+import { LOCAL_DEPLOYMENT_ADDRESSES } from '../../../../tests/utils/localAddresses';
 
 const INFO = {} as GraphQLResolveInfo;
-const FEES_TOKEN_ADDRESS = '0x1c0e214bB702572E5582085d6E25c39A2B13510d';
+const FEES_TOKEN_ADDRESS = LOCAL_DEPLOYMENT_ADDRESSES.HoldToken;
 const USER_FEES = {
   userWallet: fakeUser.wallet,
   chainId: '97',
@@ -54,6 +53,7 @@ const BUSINESS = {
   paused: false,
   riskScoreEvaluationProcess: false,
   socials: [],
+  approvalSignaturesTaskAvailableAt: 0,
 };
 
 const POOL = {
@@ -67,6 +67,7 @@ const POOL = {
   updatedAt: 1_700_000_000,
   rwaAddress: '0xrwa-token',
   paused: false,
+  approvalSignaturesTaskAvailableAt: 0,
   allowEntryBurn: false,
   awaitCompletionExpired: false,
   fixedSell: false,
@@ -641,6 +642,7 @@ describe('rwa resolvers (unit, fake clients/services)', () => {
         ownerWallet: '0xowner-wallet',
         deployerWallet: fakeUser.wallet,
         createRWAFee: '5',
+        deployFeeToken: FEES_TOKEN_ADDRESS.toLowerCase(),
       });
       expect(result).toEqual(response);
     });
@@ -681,86 +683,6 @@ describe('rwa resolvers (unit, fake clients/services)', () => {
       ).rejects.toMatchObject({ statusCode: 502, code: 'BAD_GATEWAY' });
     });
   });
-
-  describe('Mutation.rejectBusinessApprovalSignatures', () => {
-    test('rejects an anonymous caller with 401 UNAUTHORIZED and calls nothing', async () => {
-      const fake = createFakeContext();
-
-      await expect(
-        rejectBusinessApprovalSignatures!(
-          null as never,
-          { id: 'business-1' } as never,
-          fake as unknown as GraphQLContext,
-          INFO,
-        ),
-      ).rejects.toMatchObject({ statusCode: 401, code: 'UNAUTHORIZED' });
-
-      expect(fake.clients.rwaClient.getBusiness.post).toHaveBeenCalledTimes(0);
-      expect(fake.clients.rwaClient.rejectBusinessApprovalSignatures.post).toHaveBeenCalledTimes(0);
-    });
-
-    test('returns true and discards the upstream payload', async () => {
-      const fake = createFakeContext({ user: fakeUser });
-      fake.clients.rwaClient.getBusiness.post.mockImplementation(async () => edenOk(BUSINESS));
-      // The resolver returns a literal true (Boolean! in the schema) and never reads response.data.
-      fake.clients.rwaClient.rejectBusinessApprovalSignatures.post.mockImplementation(async () =>
-        edenOk({ rejected: false }),
-      );
-
-      const result = await rejectBusinessApprovalSignatures!(
-        null as never,
-        { id: 'business-1' } as never,
-        fake as unknown as GraphQLContext,
-        INFO,
-      );
-
-      expect(fake.clients.rwaClient.getBusiness.post).toHaveBeenCalledWith({ id: 'business-1' });
-      expect(fake.services.ownership.checkOwnership).toHaveBeenCalledWith({
-        userId: fakeUser.id,
-        ownerId: 'owner-1',
-        ownerType: 'company',
-        permission: 'content',
-      });
-      expect(fake.clients.rwaClient.rejectBusinessApprovalSignatures.post).toHaveBeenCalledWith({ id: 'business-1' });
-      expect(result).toBe(true);
-    });
-
-    test('maps a failed business fetch to 502 BAD_GATEWAY', async () => {
-      const fake = createFakeContext({ user: fakeUser });
-      fake.clients.rwaClient.getBusiness.post.mockImplementation(async () =>
-        edenError(404, 'NOT_FOUND', 'no business'),
-      );
-
-      await expect(
-        rejectBusinessApprovalSignatures!(
-          null as never,
-          { id: 'missing' } as never,
-          fake as unknown as GraphQLContext,
-          INFO,
-        ),
-      ).rejects.toMatchObject({ statusCode: 502, code: 'BAD_GATEWAY' });
-
-      expect(fake.clients.rwaClient.rejectBusinessApprovalSignatures.post).toHaveBeenCalledTimes(0);
-    });
-
-    test('maps a failed reject request to 502 BAD_GATEWAY', async () => {
-      const fake = createFakeContext({ user: fakeUser });
-      fake.clients.rwaClient.getBusiness.post.mockImplementation(async () => edenOk(BUSINESS));
-      fake.clients.rwaClient.rejectBusinessApprovalSignatures.post.mockImplementation(async () =>
-        edenError(500, 'INTERNAL_ERROR', 'signers down'),
-      );
-
-      await expect(
-        rejectBusinessApprovalSignatures!(
-          null as never,
-          { id: 'business-1' } as never,
-          fake as unknown as GraphQLContext,
-          INFO,
-        ),
-      ).rejects.toMatchObject({ statusCode: 502, code: 'BAD_GATEWAY' });
-    });
-  });
-
   describe('Mutation.createPool', () => {
     test('rejects an anonymous caller with 401 UNAUTHORIZED and calls nothing', async () => {
       const fake = createFakeContext();
@@ -1081,6 +1003,7 @@ describe('rwa resolvers (unit, fake clients/services)', () => {
         ownerWallet: '0xowner-wallet',
         deployerWallet: fakeUser.wallet,
         createPoolFeeRatio: '1000',
+        holdToken: FEES_TOKEN_ADDRESS.toLowerCase(),
       });
       // Only taskId and fee are exposed (ApprovalSignaturesResponse), the rest of the payload is dropped.
       expect(result).toEqual({ taskId: 'task-1', fee: '5' });
@@ -1140,84 +1063,6 @@ describe('rwa resolvers (unit, fake clients/services)', () => {
       ).rejects.toMatchObject({ statusCode: 502, code: 'BAD_GATEWAY' });
     });
   });
-
-  describe('Mutation.rejectPoolApprovalSignatures', () => {
-    test('rejects an anonymous caller with 401 UNAUTHORIZED and calls nothing', async () => {
-      const fake = createFakeContext();
-
-      await expect(
-        rejectPoolApprovalSignatures!(
-          null as never,
-          { id: 'pool-1' } as never,
-          fake as unknown as GraphQLContext,
-          INFO,
-        ),
-      ).rejects.toMatchObject({ statusCode: 401, code: 'UNAUTHORIZED' });
-
-      expect(fake.clients.rwaClient.getPool.post).toHaveBeenCalledTimes(0);
-      expect(fake.clients.rwaClient.rejectPoolApprovalSignatures.post).toHaveBeenCalledTimes(0);
-    });
-
-    test('returns true and discards the upstream payload', async () => {
-      const fake = createFakeContext({ user: fakeUser });
-      fake.clients.rwaClient.getPool.post.mockImplementation(async () => edenOk(POOL));
-      // The resolver returns a literal true (Boolean! in the schema) and never reads response.data.
-      fake.clients.rwaClient.rejectPoolApprovalSignatures.post.mockImplementation(async () =>
-        edenOk({ rejected: false }),
-      );
-
-      const result = await rejectPoolApprovalSignatures!(
-        null as never,
-        { id: 'pool-1' } as never,
-        fake as unknown as GraphQLContext,
-        INFO,
-      );
-
-      expect(fake.clients.rwaClient.getPool.post).toHaveBeenCalledWith({ id: 'pool-1' });
-      expect(fake.services.ownership.checkOwnership).toHaveBeenCalledWith({
-        userId: fakeUser.id,
-        ownerId: 'owner-1',
-        ownerType: 'company',
-        permission: 'content',
-      });
-      expect(fake.clients.rwaClient.rejectPoolApprovalSignatures.post).toHaveBeenCalledWith({ id: 'pool-1' });
-      expect(result).toBe(true);
-    });
-
-    test('maps a failed pool fetch to 502 BAD_GATEWAY', async () => {
-      const fake = createFakeContext({ user: fakeUser });
-      fake.clients.rwaClient.getPool.post.mockImplementation(async () => edenError(404, 'NOT_FOUND', 'no pool'));
-
-      await expect(
-        rejectPoolApprovalSignatures!(
-          null as never,
-          { id: 'missing' } as never,
-          fake as unknown as GraphQLContext,
-          INFO,
-        ),
-      ).rejects.toMatchObject({ statusCode: 502, code: 'BAD_GATEWAY' });
-
-      expect(fake.clients.rwaClient.rejectPoolApprovalSignatures.post).toHaveBeenCalledTimes(0);
-    });
-
-    test('maps a failed reject request to 502 BAD_GATEWAY', async () => {
-      const fake = createFakeContext({ user: fakeUser });
-      fake.clients.rwaClient.getPool.post.mockImplementation(async () => edenOk(POOL));
-      fake.clients.rwaClient.rejectPoolApprovalSignatures.post.mockImplementation(async () =>
-        edenError(500, 'INTERNAL_ERROR', 'signers down'),
-      );
-
-      await expect(
-        rejectPoolApprovalSignatures!(
-          null as never,
-          { id: 'pool-1' } as never,
-          fake as unknown as GraphQLContext,
-          INFO,
-        ),
-      ).rejects.toMatchObject({ statusCode: 502, code: 'BAD_GATEWAY' });
-    });
-  });
-
   describe('Subscription.poolDeployed', () => {
     // poolDeployed is exposed as `{ subscribe }` (no resolver function), so it is tested
     // by calling subscribe directly with a fake pubSub and consuming the returned iterable.

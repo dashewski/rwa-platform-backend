@@ -4,7 +4,7 @@ import type {
   TestnetFaucetClient,
   RwaClient,
   FilesClient,
-  SignersManagerClient,
+  ValidatorsPoolClient,
   DocumentsClient,
   GalleryClient,
   QuestionsClient,
@@ -35,7 +35,7 @@ export interface ServiceClients {
   testnetFaucetClient: TestnetFaucetClient;
   rwaClient: RwaClient;
   filesClient: FilesClient;
-  signersManagerClient: SignersManagerClient;
+  validatorsPoolClient: ValidatorsPoolClient;
   documentsClient: DocumentsClient;
   galleryClient: GalleryClient;
   questionsClient: QuestionsClient;
