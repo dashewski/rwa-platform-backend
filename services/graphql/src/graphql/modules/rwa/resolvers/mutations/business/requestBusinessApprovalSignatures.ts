@@ -55,6 +55,18 @@ export const requestBusinessApprovalSignatures: MutationResolvers['requestBusine
   });
 
   if (feesResponse.error) {
+    // 4xx from loyalty is a client problem (e.g. UNSUPPORTED_FEE_TOKEN); pass it through
+    // instead of masking it as an upstream failure.
+    if (feesResponse.status < 500) {
+      const upstreamError = feesResponse.error.value as { error?: { code?: string; message?: string } } | undefined;
+
+      throw new AppError({
+        message: upstreamError?.error?.message ?? 'Unsupported fee token',
+        statusCode: feesResponse.status,
+        code: upstreamError?.error?.code ?? 'UNSUPPORTED_FEE_TOKEN',
+      });
+    }
+
     throw new AppError({
       message: 'Failed to get user fees',
       statusCode: 502,

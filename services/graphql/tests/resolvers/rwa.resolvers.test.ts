@@ -658,6 +658,25 @@ describe('rwa resolvers (unit, fake clients/services)', () => {
       expect(fake.clients.rwaClient.requestBusinessApprovalSignatures.post).toHaveBeenCalledTimes(0);
     });
 
+    test('passes a 4xx fee lookup through as UNSUPPORTED_FEE_TOKEN', async () => {
+      const fake = createFakeContext({ user: fakeUser });
+      fake.clients.rwaClient.getBusiness.post.mockImplementation(async () => edenOk(BUSINESS));
+      fake.clients.loyaltyClient.getUserFees.post.mockImplementation(async () =>
+        edenError(400, 'UNSUPPORTED_FEE_TOKEN', 'fee token is not configured'),
+      );
+
+      await expect(
+        requestBusinessApprovalSignatures!(
+          null as never,
+          { input: REQUEST_BUSINESS_SIGNATURES_INPUT } as never,
+          fake as unknown as GraphQLContext,
+          INFO,
+        ),
+      ).rejects.toMatchObject({ statusCode: 400, code: 'UNSUPPORTED_FEE_TOKEN' });
+
+      expect(fake.clients.rwaClient.requestBusinessApprovalSignatures.post).toHaveBeenCalledTimes(0);
+    });
+
     test('maps a failed business fetch to 502 BAD_GATEWAY', async () => {
       const fake = createFakeContext({ user: fakeUser });
       fake.clients.rwaClient.getBusiness.post.mockImplementation(async () =>
@@ -1033,6 +1052,25 @@ describe('rwa resolvers (unit, fake clients/services)', () => {
           INFO,
         ),
       ).rejects.toMatchObject({ statusCode: 409, code: 'FEE_CHANGED' });
+
+      expect(fake.clients.rwaClient.requestPoolApprovalSignatures.post).toHaveBeenCalledTimes(0);
+    });
+
+    test('passes a 4xx fee lookup through as UNSUPPORTED_FEE_TOKEN', async () => {
+      const fake = createFakeContext({ user: fakeUser });
+      fake.clients.rwaClient.getPool.post.mockImplementation(async () => edenOk(POOL));
+      fake.clients.loyaltyClient.getUserFees.post.mockImplementation(async () =>
+        edenError(400, 'UNSUPPORTED_FEE_TOKEN', 'fee token is not configured'),
+      );
+
+      await expect(
+        requestPoolApprovalSignatures!(
+          null as never,
+          { input: REQUEST_POOL_SIGNATURES_INPUT } as never,
+          fake as unknown as GraphQLContext,
+          INFO,
+        ),
+      ).rejects.toMatchObject({ statusCode: 400, code: 'UNSUPPORTED_FEE_TOKEN' });
 
       expect(fake.clients.rwaClient.requestPoolApprovalSignatures.post).toHaveBeenCalledTimes(0);
     });
