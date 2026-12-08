@@ -62,6 +62,17 @@ export const requestBusinessApprovalSignatures: MutationResolvers['requestBusine
     });
   }
 
+  // The client quotes the fee it showed the user; recompute and reject a mismatch.
+  // The transaction would go through with the server-side value anyway, but then the
+  // user would pay an amount they never saw.
+  if (feesResponse.data.createRWAFee !== input.createRWAFee) {
+    throw new AppError({
+      message: 'Fee changed, please retry',
+      statusCode: 409,
+      code: 'FEE_CHANGED',
+    });
+  }
+
   const response = await clients.rwaClient.requestBusinessApprovalSignatures.post({
     id: input.id,
     ownerWallet,

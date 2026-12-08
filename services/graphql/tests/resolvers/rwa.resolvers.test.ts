@@ -125,10 +125,7 @@ const EDIT_BUSINESS_INPUT = {
 const REQUEST_BUSINESS_SIGNATURES_INPUT = {
   id: 'business-1',
   feesTokenAddress: FEES_TOKEN_ADDRESS,
-  // Both wallet fields are deprecated/ignored by the resolver; they must not win over the derived values.
-  ownerWallet: '0xinput-owner',
-  deployerWallet: '0xinput-deployer',
-  createRWAFee: '5',
+  createRWAFee: USER_FEES.createRWAFee,
 };
 
 const CREATE_POOL_INPUT = {
@@ -162,10 +159,7 @@ const EDIT_POOL_INPUT = {
 const REQUEST_POOL_SIGNATURES_INPUT = {
   id: 'pool-1',
   feesTokenAddress: FEES_TOKEN_ADDRESS,
-  // Both wallet fields are deprecated/ignored by the resolver; they must not win over the derived values.
-  ownerWallet: '0xinput-owner',
-  deployerWallet: '0xinput-deployer',
-  createPoolFeeRatio: '0.3',
+  createPoolFeeRatio: USER_FEES.createPoolFeeRatio,
 };
 
 describe('rwa resolvers (unit, fake clients/services)', () => {
@@ -635,8 +629,8 @@ describe('rwa resolvers (unit, fake clients/services)', () => {
         ownerId: 'owner-1',
         ownerType: 'company',
       });
-      // The (deprecated) wallet inputs are ignored: ownerWallet comes from the ownership service,
-      // deployerWallet from the authenticated user.
+      // Wallets are derived server-side: ownerWallet comes from the ownership service,
+      // deployerWallet from the authenticated user. The input no longer carries either.
       expect(fake.clients.rwaClient.requestBusinessApprovalSignatures.post).toHaveBeenCalledWith({
         id: 'business-1',
         ownerWallet: '0xowner-wallet',
@@ -645,6 +639,23 @@ describe('rwa resolvers (unit, fake clients/services)', () => {
         deployFeeToken: FEES_TOKEN_ADDRESS.toLowerCase(),
       });
       expect(result).toEqual(response);
+    });
+
+    test('rejects a stale quoted fee with 409 FEE_CHANGED and never requests signatures', async () => {
+      const fake = createFakeContext({ user: fakeUser });
+      fake.clients.rwaClient.getBusiness.post.mockImplementation(async () => edenOk(BUSINESS));
+      fake.clients.loyaltyClient.getUserFees.post.mockImplementation(async () => edenOk(USER_FEES));
+
+      await expect(
+        requestBusinessApprovalSignatures!(
+          null as never,
+          { input: { ...REQUEST_BUSINESS_SIGNATURES_INPUT, createRWAFee: '1000' } } as never,
+          fake as unknown as GraphQLContext,
+          INFO,
+        ),
+      ).rejects.toMatchObject({ statusCode: 409, code: 'FEE_CHANGED' });
+
+      expect(fake.clients.rwaClient.requestBusinessApprovalSignatures.post).toHaveBeenCalledTimes(0);
     });
 
     test('maps a failed business fetch to 502 BAD_GATEWAY', async () => {
@@ -996,8 +1007,8 @@ describe('rwa resolvers (unit, fake clients/services)', () => {
         ownerId: 'owner-1',
         ownerType: 'company',
       });
-      // The (deprecated) wallet inputs are ignored: ownerWallet comes from the ownership service,
-      // deployerWallet from the authenticated user.
+      // Wallets are derived server-side: ownerWallet comes from the ownership service,
+      // deployerWallet from the authenticated user. The input no longer carries either.
       expect(fake.clients.rwaClient.requestPoolApprovalSignatures.post).toHaveBeenCalledWith({
         id: 'pool-1',
         ownerWallet: '0xowner-wallet',
@@ -1007,6 +1018,23 @@ describe('rwa resolvers (unit, fake clients/services)', () => {
       });
       // Only taskId and fee are exposed (ApprovalSignaturesResponse), the rest of the payload is dropped.
       expect(result).toEqual({ taskId: 'task-1', fee: '5' });
+    });
+
+    test('rejects a stale quoted fee with 409 FEE_CHANGED and never requests signatures', async () => {
+      const fake = createFakeContext({ user: fakeUser });
+      fake.clients.rwaClient.getPool.post.mockImplementation(async () => edenOk(POOL));
+      fake.clients.loyaltyClient.getUserFees.post.mockImplementation(async () => edenOk(USER_FEES));
+
+      await expect(
+        requestPoolApprovalSignatures!(
+          null as never,
+          { input: { ...REQUEST_POOL_SIGNATURES_INPUT, createPoolFeeRatio: '550' } } as never,
+          fake as unknown as GraphQLContext,
+          INFO,
+        ),
+      ).rejects.toMatchObject({ statusCode: 409, code: 'FEE_CHANGED' });
+
+      expect(fake.clients.rwaClient.requestPoolApprovalSignatures.post).toHaveBeenCalledTimes(0);
     });
 
     test('propagates an ownership rejection and never requests signatures', async () => {

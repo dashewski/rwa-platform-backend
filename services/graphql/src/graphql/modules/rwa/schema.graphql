@@ -233,17 +233,15 @@ input IncomingTrancheInput {
 input RequestBusinessApprovalSignaturesInput {
   id: ID!
   feesTokenAddress: String!
-  ownerWallet: String @deprecated(reason: "Ignored: the owner wallet is derived server-side from the entity owner")
-  deployerWallet: String @deprecated(reason: "Ignored: the deployer wallet is derived server-side from the authenticated user")
-  createRWAFee: String @deprecated(reason: "Ignored: the fee is derived server-side from the loyalty service")
+  "Fee the client quoted to the user. The resolver recomputes it and rejects a mismatch."
+  createRWAFee: String!
 }
 
 input RequestPoolApprovalSignaturesInput {
   id: ID!
   feesTokenAddress: String!
-  ownerWallet: String @deprecated(reason: "Ignored: the owner wallet is derived server-side from the entity owner")
-  deployerWallet: String @deprecated(reason: "Ignored: the deployer wallet is derived server-side from the authenticated user")
-  createPoolFeeRatio: String @deprecated(reason: "Ignored: the fee ratio is derived server-side from the loyalty service")
+  "Fee ratio the client quoted to the user. The resolver recomputes it and rejects a mismatch."
+  createPoolFeeRatio: String!
 }
 
 type ApprovalSignaturesResponse {

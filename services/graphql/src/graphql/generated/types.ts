@@ -1849,25 +1849,17 @@ export type RemoveMemberInput = {
 };
 
 export type RequestBusinessApprovalSignaturesInput = {
-  /** @deprecated Ignored: the fee is derived server-side from the loyalty service */
-  createRWAFee?: InputMaybe<Scalars['String']['input']>;
-  /** @deprecated Ignored: the deployer wallet is derived server-side from the authenticated user */
-  deployerWallet?: InputMaybe<Scalars['String']['input']>;
+  /** Fee the client quoted to the user. The resolver recomputes it and rejects a mismatch. */
+  createRWAFee: Scalars['String']['input'];
   feesTokenAddress: Scalars['String']['input'];
   id: Scalars['ID']['input'];
-  /** @deprecated Ignored: the owner wallet is derived server-side from the entity owner */
-  ownerWallet?: InputMaybe<Scalars['String']['input']>;
 };
 
 export type RequestPoolApprovalSignaturesInput = {
-  /** @deprecated Ignored: the fee ratio is derived server-side from the loyalty service */
-  createPoolFeeRatio?: InputMaybe<Scalars['String']['input']>;
-  /** @deprecated Ignored: the deployer wallet is derived server-side from the authenticated user */
-  deployerWallet?: InputMaybe<Scalars['String']['input']>;
+  /** Fee ratio the client quoted to the user. The resolver recomputes it and rejects a mismatch. */
+  createPoolFeeRatio: Scalars['String']['input'];
   feesTokenAddress: Scalars['String']['input'];
   id: Scalars['ID']['input'];
-  /** @deprecated Ignored: the owner wallet is derived server-side from the entity owner */
-  ownerWallet?: InputMaybe<Scalars['String']['input']>;
 };
 
 export type RequestTokenInput = {

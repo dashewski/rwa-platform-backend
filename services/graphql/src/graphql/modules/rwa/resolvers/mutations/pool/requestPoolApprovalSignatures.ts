@@ -61,6 +61,17 @@ export const requestPoolApprovalSignatures: MutationResolvers['requestPoolApprov
     });
   }
 
+  // The client quotes the fee it showed the user; recompute and reject a mismatch.
+  // The transaction would go through with the server-side value anyway, but then the
+  // user would pay an amount they never saw.
+  if (feesResponse.data.createPoolFeeRatio !== input.createPoolFeeRatio) {
+    throw new AppError({
+      message: 'Fee changed, please retry',
+      statusCode: 409,
+      code: 'FEE_CHANGED',
+    });
+  }
+
   const response = await clients.rwaClient.requestPoolApprovalSignatures.post({
     id: input.id,
     ownerWallet,
